@@ -261,3 +261,6 @@ Config check against real binaries (linux-arm64 builds of the same releases):
 - Not testable here: link opening on a device (Telegram app vs. browser chooser, Android 11+ visibility), how each
   launcher masks/scales the new adaptive icon, themed icon on Android 13+, splash timing on a real device, plus
   everything listed under v2.1.0.
+
+## v2.3.1 (2026-12-08, local only — not built/pushed)
+- Root cause Method 2: sing-box rejected the whole config on `fp=unsafe` ("unknown uTLS fingerprint"); Mihomo config was valid, so on Mihomo the empty list came from the download on the phone. Fixes: fingerprint normalisation per core, per-core buildability filter, stricter per-line validation, subscription fetch fallbacks (alt UAs, DoH + connect-by-IP keeping SNI), longer first-list wait. New test/v231_test.dart (+ gitignored test/local_fixtures/method2_sub.txt). analyze clean, 72 pass / 1 skip. Method 2: 34 parsed, sing-box 31, mihomo 34.

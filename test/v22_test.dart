@@ -39,8 +39,8 @@ Future<void> _frames(WidgetTester t, [int ms = 800]) async {
 void main() {
   group('about info', () {
     test('version, maker and links', () {
-      expect(kAppVersion, '2.3.0');
-      expect(kAppBuild, 7);
+      expect(kAppVersion, '2.3.1');
+      expect(kAppBuild, 8);
       expect(kMakerId, 'saeedbzdev');
       expect(kTelegramUrl, 'https://t.me/saeedbzdev');
       expect(kGithubUrl, 'https://github.com/saeedBzdev');
@@ -115,7 +115,7 @@ void main() {
     expect(find.descendant(of: find.byKey(const Key('about-sheet')), matching: find.text('نئون وی‌پی‌ان')),
         findsOneWidget);
     expect(find.text('Neon VPN'), findsOneWidget);
-    expect(find.text('نسخه‌ی 2.3.0'), findsOneWidget);
+    expect(find.text('نسخه‌ی 2.3.1'), findsOneWidget);
     expect(find.text('saeedbzdev'), findsOneWidget);
     expect(find.text('github.com/saeedBzdev'), findsOneWidget);
     expect(find.text('t.me/saeedbzdev'), findsOneWidget);
@@ -139,7 +139,7 @@ void main() {
     await _frames(t);
     await t.tap(find.byKey(const Key('about')));
     await _frames(t, 1000);
-    expect(find.text('Neon VPN v2.3.0'), findsOneWidget);
+    expect(find.text('Neon VPN v2.3.1'), findsOneWidget);
     expect(find.text('Maker'), findsOneWidget);
     expect(find.text('GitHub'), findsOneWidget);
     expect(find.text('Telegram'), findsOneWidget);

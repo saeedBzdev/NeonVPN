@@ -107,6 +107,106 @@ class Glass extends StatelessWidget {
   }
 }
 
+/// Premium glass card that groups controls: soft drop shadow, gradient rim (bright top-left edge
+/// fading to a faint accent at the bottom-right), frosted blur backdrop, subtle translucent fill
+/// and a top specular highlight.
+class PremiumGlassCard extends StatelessWidget {
+  const PremiumGlassCard({
+    super.key,
+    required this.child,
+    this.radius = 24,
+    this.padding = const EdgeInsets.all(6),
+    this.accent = kViolet,
+    this.blur = 22,
+  });
+
+  final Widget child;
+  final double radius;
+  final EdgeInsetsGeometry padding;
+  final Color accent;
+  final double blur;
+
+  static const double rim = 1.3;
+
+  @override
+  Widget build(BuildContext context) {
+    final outer = BorderRadius.circular(radius);
+    final inner = BorderRadius.circular(radius - rim);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: outer,
+        boxShadow: [
+          BoxShadow(color: const Color(0xFF1B1E4B).withValues(alpha: 0.07), blurRadius: 28, offset: const Offset(0, 10)),
+          BoxShadow(color: accent.withValues(alpha: 0.10), blurRadius: 24, spreadRadius: -10, offset: const Offset(0, 6)),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: outer,
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
+          child: DecoratedBox(
+            // gradient rim
+            decoration: BoxDecoration(
+              borderRadius: outer,
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  Colors.white.withValues(alpha: 0.98),
+                  Color.lerp(Colors.white, accent, 0.18)!.withValues(alpha: 0.55),
+                  accent.withValues(alpha: 0.30),
+                ],
+                stops: const [0, 0.55, 1],
+              ),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(rim),
+              child: DecoratedBox(
+                // translucent fill
+                decoration: BoxDecoration(
+                  borderRadius: inner,
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Colors.white.withValues(alpha: 0.62),
+                      Color.lerp(Colors.white, accent, 0.05)!.withValues(alpha: 0.38),
+                      Color.lerp(Colors.white, accent, 0.09)!.withValues(alpha: 0.48),
+                    ],
+                    stops: const [0, 0.6, 1],
+                  ),
+                ),
+                child: Stack(children: [
+                  // top specular highlight
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    top: 0,
+                    height: 22,
+                    child: IgnorePointer(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.vertical(top: Radius.circular(radius - rim)),
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [Colors.white.withValues(alpha: 0.70), Colors.white.withValues(alpha: 0)],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Padding(padding: padding, child: child),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// White page with slowly drifting, faint pastel blobs (gives the glass something to refract).
 class AuroraBackground extends StatefulWidget {
   const AuroraBackground({super.key, required this.accent, this.animate = true});

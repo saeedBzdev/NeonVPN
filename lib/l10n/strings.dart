@@ -111,6 +111,7 @@ class S {
     'method1': 'روش مستقیم',
     'method2': 'روش دوم',
     'method3': 'روش سوم',
+    'method4': 'روش چهارم',
     'ping': 'پینگ {}',
     'pingMs': '{} میلی‌ثانیه',
   };
@@ -156,6 +157,7 @@ class S {
     'method1': 'Direct',
     'method2': 'Method 2',
     'method3': 'Method 3',
+    'method4': 'Method 4',
     'ping': 'Ping {}',
     'pingMs': '{} ms',
   };

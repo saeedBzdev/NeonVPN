@@ -34,3 +34,6 @@ key.properties
 *.p12
 *.pem
 .env
+
+# Real subscription contents (local-only test fixtures) - never commit
+test/local_fixtures/

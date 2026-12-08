@@ -28,8 +28,36 @@ bool coreSupports(CoreKind core, Node n) {
   return true;
 }
 
+const Set<String> _knownFingerprints = {
+  'chrome', 'firefox', 'edge', 'safari', '360', 'qq', 'ios', 'android', 'random', 'randomized',
+};
+
+/// uTLS fingerprint for [core]: unknown values from panels (e.g. `fp=unsafe`, which makes
+/// sing-box reject the WHOLE config: "unknown uTLS fingerprint") are dropped; Reality always
+/// needs one, so it falls back to chrome. '' = no uTLS.
+String coreFingerprint(CoreKind core, Node n) {
+  var fp = n.fingerprint.trim().toLowerCase();
+  if (!_knownFingerprints.contains(fp)) fp = '';
+  if (fp.isEmpty && n.security == 'reality') fp = 'chrome';
+  if (fp == 'random' || fp == 'randomized') fp = core == CoreKind.singbox ? 'randomized' : 'random';
+  return fp;
+}
+
 /// The nodes of a server list that the given core can run (order kept).
-List<Node> nodesForCore(CoreKind core, List<Node> nodes) => [for (final n in nodes) if (coreSupports(core, n)) n];
+/// Nodes whose outbound/proxy cannot be built for that core are dropped here (never inside the
+/// config), so one odd entry can not break the whole config or shift the n<i> tags.
+List<Node> nodesForCore(CoreKind core, List<Node> nodes) =>
+    [for (final n in nodes) if (coreSupports(core, n) && _buildable(core, n)) n];
+
+bool _buildable(CoreKind core, Node n) {
+  try {
+    if (core == CoreKind.mihomo) return mihomoProxy(n, 'x') != null;
+    if (n.proto == Proto.wireguard) return singboxWireguardEndpoint(n, 'x').isNotEmpty;
+    return singboxOutbound(n, 'x') != null;
+  } catch (_) {
+    return false;
+  }
+}
 
 /// sing-box >= 1.11: WireGuard is an *endpoint* (the legacy wireguard outbound was removed). An
 /// endpoint tag can be used in selector/urltest groups and the Clash API exactly like an outbound.
@@ -128,8 +156,8 @@ Map<String, dynamic>? singboxOutbound(Node n, String tag) {
     };
     if (n.insecure && n.security != 'reality') t['insecure'] = true;
     if (n.alpn.isNotEmpty) t['alpn'] = n.alpn;
-    final fp = n.fingerprint.isNotEmpty ? n.fingerprint : (n.security == 'reality' ? 'chrome' : '');
-    if (fp.isNotEmpty) t['utls'] = {'enabled': true, 'fingerprint': fp == 'random' ? 'randomized' : fp};
+    final fp = coreFingerprint(CoreKind.singbox, n);
+    if (fp.isNotEmpty) t['utls'] = {'enabled': true, 'fingerprint': fp};
     if (n.security == 'reality') {
       t['reality'] = {
         'enabled': true,
@@ -352,7 +380,7 @@ Map<String, dynamic>? mihomoProxy(Node n, String name) {
   if (n.tls) {
     if (n.insecure && n.security != 'reality') p['skip-cert-verify'] = true;
     if (n.alpn.isNotEmpty) p['alpn'] = n.alpn;
-    final fp = n.fingerprint.isNotEmpty ? n.fingerprint : (n.security == 'reality' ? 'chrome' : '');
+    final fp = coreFingerprint(CoreKind.mihomo, n);
     if (fp.isNotEmpty) p['client-fingerprint'] = fp;
     if (n.security == 'reality') {
       p['reality-opts'] = {

@@ -8,22 +8,74 @@ import 'configs.dart';
 
 const String kUserAgent = 'NeonVPN/2.3 (Android)';
 
+/// GET [url] and return the body. [connectIp] (direct only) connects to that address instead of
+/// resolving the host - TLS still uses the real host name for SNI and certificate checks. Used as
+/// a fallback when the phone's DNS for the host is blocked or poisoned.
 Future<String> httpGet(String url,
-    {bool viaProxy = false, Duration timeout = const Duration(seconds: 10), Map<String, String>? headers}) async {
+    {bool viaProxy = false,
+    Duration timeout = const Duration(seconds: 10),
+    Map<String, String>? headers,
+    String? connectIp}) async {
   final c = HttpClient()
     ..connectionTimeout = timeout
     ..userAgent = kUserAgent
     ..findProxy = (_) => viaProxy ? 'PROXY 127.0.0.1:$kMixedPort' : 'DIRECT';
+  if (connectIp != null && !viaProxy) {
+    c.connectionFactory = (uri, proxyHost, proxyPort) async {
+      final task = await Socket.startConnect(connectIp, uri.port);
+      if (uri.scheme != 'https') return task;
+      return ConnectionTask.fromSocket<Socket>(
+          task.socket.then((s) => SecureSocket.secure(s, host: uri.host)), task.cancel);
+    };
+  }
   try {
     final req = await c.getUrl(Uri.parse(url)).timeout(timeout);
     headers?.forEach(req.headers.set);
     final res = await req.close().timeout(timeout);
     final body = await res.transform(utf8.decoder).join().timeout(timeout);
-    if (res.statusCode >= 400) throw HttpException('HTTP ${res.statusCode}');
+    if (res.statusCode >= 400) throw HttpStatusException(res.statusCode);
     return body;
   } finally {
     c.close(force: true);
   }
+}
+
+/// An HTTP error status (the server answered - so a network fallback will not help, but another
+/// User-Agent may).
+class HttpStatusException extends HttpException {
+  HttpStatusException(this.status) : super('HTTP $status');
+  final int status;
+}
+
+/// IPv4 addresses of [host] from DNS-over-HTTPS resolvers reached by IP (no system DNS needed).
+Future<List<String>> dohResolve(String host, {Duration timeout = const Duration(seconds: 5)}) async {
+  if (InternetAddress.tryParse(host) != null) return [host];
+  const resolvers = [
+    'https://1.1.1.1/dns-query',
+    'https://8.8.8.8/resolve',
+    'https://1.0.0.1/dns-query',
+  ];
+  for (final r in resolvers) {
+    try {
+      final body = await httpGet('$r?name=${Uri.encodeQueryComponent(host)}&type=A',
+          timeout: timeout, headers: const {'Accept': 'application/dns-json'});
+      final ips = parseDohAnswer(body);
+      if (ips.isNotEmpty) return ips;
+    } catch (_) {}
+  }
+  return const [];
+}
+
+/// A records (type 1) of a JSON DoH answer.
+List<String> parseDohAnswer(String body) {
+  final j = jsonDecode(body);
+  final ans = j is Map ? j['Answer'] : null;
+  if (ans is! List) return const [];
+  return [
+    for (final a in ans)
+      if (a is Map && a['type'] == 1 && a['data'] is String && InternetAddress.tryParse(a['data']) != null)
+        a['data'] as String,
+  ];
 }
 
 class IpInfo {

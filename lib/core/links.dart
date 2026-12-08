@@ -142,6 +142,16 @@ String _dec(String s) {
   }
 }
 
+/// A subscription body as plain text (base64 bodies decoded).
+String decodeSubBody(String body) {
+  final text = body.trim();
+  if (!text.contains('://')) {
+    final d = _tryB64(text);
+    if (d != null && d.contains('://')) return d;
+  }
+  return text;
+}
+
 /// Splits a subscription body (plain list or base64 of a list) into nodes. Unknown or broken
 /// lines are skipped; duplicates removed.
 List<Node> parseSubscription(String body) {
@@ -153,9 +163,11 @@ List<Node> parseSubscription(String body) {
   final out = <Node>[];
   final seen = <String>{};
   if (text.contains('[Interface]')) {
-    for (final n in parseWireguardConf(text)) {
-      if (seen.add(n.key)) out.add(n);
-    }
+    try {
+      for (final n in parseWireguardConf(text)) {
+        if (seen.add(n.key)) out.add(n);
+      }
+    } catch (_) {}
   }
   for (final raw in text.split(RegExp(r'[\r\n]+'))) {
     final line = raw.trim();
@@ -167,6 +179,22 @@ List<Node> parseSubscription(String body) {
 }
 
 Node? parseLink(String link) {
+  try {
+    final n = _parseLink(link);
+    return n != null && _valid(n) ? n : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+/// Entries a core would reject (and that would fail the whole config) are skipped here.
+bool _valid(Node n) {
+  if (n.server.isEmpty || n.port < 1 || n.port > 65535) return false;
+  if ((n.proto == Proto.vmess || n.proto == Proto.vless || n.proto == Proto.tuic) && n.uuid.isEmpty) return false;
+  return true;
+}
+
+Node? _parseLink(String link) {
   try {
     final l = link.trim();
     final scheme = l.split('://').first.toLowerCase();

@@ -349,7 +349,7 @@ class VpnController extends ChangeNotifier {
     if (inflight != null || sub.nodes.isEmpty) {
       _detail(Msg.updatingServers);
       final f = inflight ?? sub.refresh();
-      await f.timeout(Duration(seconds: sub.nodes.isEmpty ? 20 : 6), onTimeout: () => false);
+      await f.timeout(Duration(seconds: sub.nodes.isEmpty ? 40 : 6), onTimeout: () => false);
     }
     final nodes = nodesForCore(core, sub.nodes);
     _session = nodes;

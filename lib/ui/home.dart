@@ -68,7 +68,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         final accent = phaseColor(p);
         final ink = phaseInk(p);
         final size = MediaQuery.sizeOf(context);
-        final globe = math.min(size.width * 0.6, size.height * 0.27).clamp(140.0, 300.0);
+        final globe = math.min(size.width * 0.6, size.height * (size.height < 700 ? 0.22 : 0.27)).clamp(140.0, 300.0);
         final connected = p == VpnPhase.connected;
         return Scaffold(
           backgroundColor: kPageTop,
@@ -76,7 +76,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             children: [
               Positioned.fill(child: AuroraBackground(accent: accent)),
               SafeArea(
-                child: Column(
+                // Fills the screen (spacers spread the content); on very short screens / large
+                // text it scrolls instead of overflowing.
+                child: LayoutBuilder(
+                  builder: (context, box) => SingleChildScrollView(
+                    physics: const ClampingScrollPhysics(),
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(minHeight: box.maxHeight),
+                      child: IntrinsicHeight(
+                        child: Column(
                   children: [
                     Padding(
                       padding: const EdgeInsetsDirectional.fromSTEB(20, 12, 12, 0),
@@ -172,7 +180,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                       ),
                     ),
                     const SizedBox(height: 12),
-                    // three connection methods, side by side under the Connect button
+                    // four connection methods, side by side in one glass card under the Connect button
                     MethodRow(
                       selected: vpn.method,
                       enabled: p == VpnPhase.disconnected || p == VpnPhase.connected,
@@ -205,6 +213,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                       child: MakerBox(onOpen: vpn.openUrl),
                     ),
                   ],
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ],
@@ -766,16 +778,17 @@ class PingChip extends StatelessWidget {
   }
 }
 
-/// Three liquid-glass buttons: Direct / Method 2 / Method 3. The servers behind them are hidden
-/// subscriptions; only the method name is ever shown.
+/// Four liquid-glass buttons (Direct / Method 2 / Method 3 / Method 4) grouped in one premium glass
+/// card. The servers behind them are hidden subscriptions; only the method name is ever shown.
+/// The row follows the text direction (RTL in Persian: Direct is the right-most button).
 class MethodRow extends StatelessWidget {
   const MethodRow({super.key, required this.selected, required this.onSelect, this.enabled = true});
   final int selected;
   final bool enabled;
   final ValueChanged<int> onSelect;
 
-  static const _icons = [Icons.bolt_rounded, Icons.alt_route_rounded, Icons.hub_rounded];
-  static const _tints = [Color(0xFF00A57F), kViolet, Color(0xFF2F8CF0)];
+  static const _icons = [Icons.bolt_rounded, Icons.alt_route_rounded, Icons.hub_rounded, Icons.speed_rounded];
+  static const _tints = [Color(0xFF00A57F), kViolet, Color(0xFF2F8CF0), Color(0xFFE27A1F)];
 
   @override
   Widget build(BuildContext context) {
@@ -783,13 +796,18 @@ class MethodRow extends StatelessWidget {
     return Semantics(
       label: s.t('connMethod'),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 400),
+        constraints: const BoxConstraints(maxWidth: 440),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: Row(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: PremiumGlassCard(
+            key: const Key('method-card'),
+            radius: 22,
+            padding: const EdgeInsets.all(5),
+            accent: _tints[selected.clamp(0, kMethodCount - 1)],
+            child: Row(
             children: [
               for (var m = 0; m < kMethodCount; m++) ...[
-                if (m > 0) const SizedBox(width: 10),
+                if (m > 0) const SizedBox(width: 5),
                 Expanded(
                   child: _MethodButton(
                     key: Key('method-$m'),
@@ -802,6 +820,7 @@ class MethodRow extends StatelessWidget {
                 ),
               ],
             ],
+          ),
           ),
         ),
       ),
@@ -838,16 +857,18 @@ class _MethodButton extends StatelessWidget {
           child: Stack(
             children: [
               Glass(
-                radius: 18,
-                blur: 16,
+                radius: 17,
+                blur: 10,
+                shadow: selected,
                 tint: selected ? tint : null,
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 9),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 7),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(icon, size: 16, color: selected ? tint : kInkFaint),
-                    const SizedBox(width: 4),
-                    Flexible(
+                    Icon(icon, size: 17, color: selected ? tint : kInkFaint),
+                    const SizedBox(height: 3),
+                    SizedBox(
+                      width: double.infinity,
                       // shrink instead of cutting the name on narrow phones
                       child: FittedBox(
                         fit: BoxFit.scaleDown,
@@ -855,8 +876,10 @@ class _MethodButton extends StatelessWidget {
                           label,
                           maxLines: 1,
                           softWrap: false,
+                          textAlign: TextAlign.center,
                           style: TextStyle(
-                            fontSize: 12.5,
+                            fontSize: 12,
+                            height: 1.2,
                             fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                             color: selected ? kInk : kInkSoft,
                           ),
@@ -872,7 +895,7 @@ class _MethodButton extends StatelessWidget {
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 250),
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(18),
+                      borderRadius: BorderRadius.circular(17),
                       border: Border.all(
                         color: selected ? tint.withValues(alpha: 0.75) : Colors.transparent,
                         width: 1.4,

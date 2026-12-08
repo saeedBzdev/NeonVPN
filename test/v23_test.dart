@@ -146,9 +146,13 @@ void main() {
   });
 
   group('connection methods', () {
-    test('three distinct hidden https URLs, not stored as plain text', () {
-      final urls = [for (var m = 0; m < kMethodCount; m++) methodUrl(m)];
-      expect(urls.toSet().length, 3);
+    test('distinct hidden https URLs (all methods, all lists + mirrors), not stored as plain text', () {
+      final urls = [
+        for (var m = 0; m < kMethodCount; m++)
+          for (final src in methodSources(m)) ...src,
+      ];
+      expect(urls.toSet().length, urls.length);
+      expect(urls.length, 7);
       for (final u in urls) {
         expect(u, startsWith('https://'));
       }
@@ -256,10 +260,11 @@ void main() {
       expect(find.text('روش مستقیم'), findsOneWidget);
       expect(find.text('روش دوم'), findsOneWidget);
       expect(find.text('روش سوم'), findsOneWidget);
+      expect(find.text('روش چهارم'), findsOneWidget);
       final globeY = t.getCenter(find.byKey(const Key('globe'))).dy;
-      final ys = [for (var m = 0; m < 3; m++) t.getCenter(find.byKey(Key('method-$m'))).dy];
+      final ys = [for (var m = 0; m < kMethodCount; m++) t.getCenter(find.byKey(Key('method-$m'))).dy];
       expect(ys.every((y) => y > globeY), isTrue);
-      expect((ys[0] - ys[1]).abs() < 1 && (ys[1] - ys[2]).abs() < 1, isTrue); // side by side
+      expect(ys.every((y) => (y - ys[0]).abs() < 1), isTrue); // side by side
       expect(find.textContaining('http'), findsNothing);
       expect(find.textContaining('://'), findsNothing);
 
@@ -274,6 +279,7 @@ void main() {
       expect(find.text('Direct'), findsOneWidget);
       expect(find.text('Method 2'), findsOneWidget);
       expect(find.text('Method 3'), findsOneWidget);
+      expect(find.text('Method 4'), findsOneWidget);
       expect(t.takeException(), isNull);
       await t.pumpWidget(const SizedBox());
     });
@@ -305,12 +311,13 @@ void main() {
       await _frames(t);
       expect(t.takeException(), isNull);
       expect(find.byKey(const Key('method-2')), findsOneWidget);
+      expect(find.byKey(const Key('method-3')), findsOneWidget);
       await t.pumpWidget(const SizedBox());
     });
   });
 
   test('Persian strings exist for every new key', () {
-    for (final k in ['connMethod', 'method1', 'method2', 'method3', 'ping', 'pingMs']) {
+    for (final k in ['connMethod', 'method1', 'method2', 'method3', 'method4', 'ping', 'pingMs']) {
       expect(S.table(AppLang.fa)[k], isNotNull, reason: k);
       expect(S.table(AppLang.en)[k], isNotNull, reason: k);
     }
@@ -345,7 +352,7 @@ VpnController _widgetVpn(WidgetTester t, {Size size = const Size(1170, 2532)}) {
     if (call.method == 'status') return {'state': 'idle', 'error': '', 'core': ''};
     return true;
   });
-  return VpnController(channel: ch, stores: [for (var m = 0; m < 3; m++) SubscriptionStore(m, 'http://127.0.0.1:1/x')]);
+  return VpnController(channel: ch, stores: [for (var m = 0; m < kMethodCount; m++) SubscriptionStore(m, 'http://127.0.0.1:1/x')]);
 }
 
 Future<void> _frames(WidgetTester t, [int ms = 800]) async {
