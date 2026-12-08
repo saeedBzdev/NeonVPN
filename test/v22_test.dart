@@ -41,8 +41,8 @@ Future<void> _frames(WidgetTester t, [int ms = 800]) async {
 void main() {
   group('about info', () {
     test('version, maker and links', () {
-      expect(kAppVersion, '2.3.1');
-      expect(kAppBuild, 10);
+      expect(kAppVersion, '1.0.0');
+      expect(kAppBuild, 11);
       expect(File('pubspec.yaml').readAsStringSync(), contains('version: $kAppVersion+$kAppBuild'));
       expect(kMakerId, 'saeedbzdev');
       expect(kTelegramUrl, 'https://t.me/saeedbzdev');
@@ -84,7 +84,7 @@ void main() {
   testWidgets('maker box: bottom of home, under the IP card, opens Telegram', (t) async {
     SharedPreferences.setMockInitialValues({});
     final vpn = _vpn(t);
-    await t.pumpWidget(NeonApp(vpn: vpn, showSplash: false));
+    await t.pumpWidget(NeonApp(vpn: vpn, lang: LangController(AppLang.fa), showSplash: false));
     await t.pump(const Duration(milliseconds: 100));
     // visible while disconnected too
     expect(find.byKey(const Key('maker-box')), findsOneWidget);
@@ -106,7 +106,7 @@ void main() {
   testWidgets('settings → About sheet (fa): name, version, maker, links open externally', (t) async {
     SharedPreferences.setMockInitialValues({});
     final vpn = _vpn(t);
-    await t.pumpWidget(NeonApp(vpn: vpn, showSplash: false));
+    await t.pumpWidget(NeonApp(vpn: vpn, lang: LangController(AppLang.fa), showSplash: false));
     await t.pump(const Duration(milliseconds: 100));
     await t.tap(find.byKey(const Key('settings')));
     await _frames(t);
@@ -118,7 +118,7 @@ void main() {
     expect(find.descendant(of: find.byKey(const Key('about-sheet')), matching: find.text('نئون وی‌پی‌ان')),
         findsOneWidget);
     expect(find.text('Neon VPN'), findsOneWidget);
-    expect(find.text('نسخه‌ی 2.3.1'), findsOneWidget);
+    expect(find.text('نسخه‌ی 1.0.0'), findsOneWidget);
     expect(find.byKey(const Key('about-core')), findsOneWidget);
     expect(find.text('کلاینت سبک و ساده‌ی VPN با هسته‌ی میهومو'), findsOneWidget);
     expect(find.text('saeedbzdev'), findsOneWidget);
@@ -135,7 +135,7 @@ void main() {
   testWidgets('About sheet in English + failed link shows a message', (t) async {
     SharedPreferences.setMockInitialValues({'lang': 'en'});
     final vpn = _vpn(t, openOk: false);
-    final lang = LangController();
+    final lang = LangController(AppLang.fa);
     await t.runAsync(lang.load);
     await t.pumpWidget(NeonApp(vpn: vpn, lang: lang, showSplash: false));
     await t.pump(const Duration(milliseconds: 100));
@@ -144,7 +144,7 @@ void main() {
     await _frames(t);
     await t.tap(find.byKey(const Key('about')));
     await _frames(t, 1000);
-    expect(find.text('Neon VPN v2.3.1'), findsOneWidget);
+    expect(find.text('Neon VPN v1.0.0'), findsOneWidget);
     expect(find.text('A simple VPN client with the Mihomo core'), findsOneWidget);
     expect(find.text('Mihomo v$kMihomoVersion'), findsOneWidget); // real bundled core version
     expect(find.textContaining('sing-box'), findsNothing);

@@ -31,10 +31,10 @@ Future<void> _frames(WidgetTester t, [int ms = 800]) async {
 }
 
 void main() {
-  testWidgets('Persian by default: RTL, «قطع شد», globe, no sub URL on screen', (t) async {
+  testWidgets('Persian when chosen: RTL, «قطع شد», globe, no sub URL on screen', (t) async {
     SharedPreferences.setMockInitialValues({});
     final vpn = _vpn(t);
-    await t.pumpWidget(NeonApp(vpn: vpn, showSplash: false));
+    await t.pumpWidget(NeonApp(vpn: vpn, lang: LangController(AppLang.fa), showSplash: false));
     await t.pump(const Duration(milliseconds: 100));
     expect(find.text('قطع شد'), findsOneWidget);
     expect(find.text('نئون وی‌پی‌ان'), findsOneWidget);
@@ -62,7 +62,7 @@ void main() {
   testWidgets('connected: «وصل شد», masked IP, upload/download cards', (t) async {
     SharedPreferences.setMockInitialValues({});
     final vpn = _vpn(t);
-    await t.pumpWidget(NeonApp(vpn: vpn, showSplash: false));
+    await t.pumpWidget(NeonApp(vpn: vpn, lang: LangController(AppLang.fa), showSplash: false));
     await t.pump(const Duration(milliseconds: 100));
     vpn.debugSetState(
       phase: VpnPhase.connected,
@@ -95,7 +95,7 @@ void main() {
   testWidgets('4 s animated splash with maker line, then home', (t) async {
     SharedPreferences.setMockInitialValues({});
     final vpn = _vpn(t);
-    await t.pumpWidget(NeonApp(vpn: vpn));
+    await t.pumpWidget(NeonApp(vpn: vpn, lang: LangController(AppLang.fa)));
     await t.pump(const Duration(milliseconds: 100));
     expect(find.byKey(const Key('splash-globe')), findsOneWidget);
     expect(find.byKey(const Key('splash-title')), findsOneWidget);

@@ -250,7 +250,7 @@ void main() {
         (t) async {
       SharedPreferences.setMockInitialValues({});
       final vpn = _widgetVpn(t);
-      final lang = LangController();
+      final lang = LangController(AppLang.fa);
       await t.pumpWidget(NeonApp(vpn: vpn, lang: lang, showSplash: false));
       await _frames(t);
       expect(find.text('روش مستقیم'), findsOneWidget);
@@ -302,7 +302,7 @@ void main() {
     testWidgets('small phone (360x640): no overflow with method row', (t) async {
       SharedPreferences.setMockInitialValues({});
       final vpn = _widgetVpn(t, size: const Size(1080, 1920));
-      await t.pumpWidget(NeonApp(vpn: vpn, showSplash: false));
+      await t.pumpWidget(NeonApp(vpn: vpn, lang: LangController(AppLang.fa), showSplash: false));
       vpn.debugSetState(phase: VpnPhase.connected, ip: const IpInfo('1.2.3.4', 'DE', 'Germany'), ping: 120);
       await _frames(t);
       expect(t.takeException(), isNull);

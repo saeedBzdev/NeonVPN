@@ -156,7 +156,7 @@ void main() {
     testWidgets('four buttons in one glass card; RTL in Persian, LTR in English; fits 360x640', (t) async {
       SharedPreferences.setMockInitialValues({});
       final vpn = _widgetVpn(t, size: const Size(1080, 1920)); // 360x640 dp
-      final lang = LangController();
+      final lang = LangController(AppLang.fa);
       await t.pumpWidget(NeonApp(vpn: vpn, lang: lang, showSplash: false));
       await _frames(t);
       expect(t.takeException(), isNull);

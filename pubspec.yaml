@@ -1,7 +1,7 @@
 name: neonvpn
-description: "Neon VPN 2.3 - simple Mihomo / sing-box VPN client"
+description: "Neon VPN - simple Mihomo VPN client for Android"
 publish_to: 'none'
-version: 2.3.1+10
+version: 1.0.0+11
 
 environment:
   sdk: ^3.14.0

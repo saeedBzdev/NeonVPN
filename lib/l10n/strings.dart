@@ -1,4 +1,4 @@
-// UI strings. Persian (fa, RTL) is the default language; English is selectable in settings.
+// UI strings. English is the default language (since 1.0.0); Persian (fa, RTL) is selectable in settings.
 // No intl/flutter_localizations dependency: the app wraps itself in a Directionality and picks
 // strings from these tables.
 import 'package:flutter/widgets.dart';
@@ -6,15 +6,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 enum AppLang { fa, en }
 
-/// Persisted UI language (prefs key `lang`), default Persian.
+/// Persisted UI language (prefs key `lang`), default English.
 class LangController extends ValueNotifier<AppLang> {
-  LangController([super.value = AppLang.fa]);
+  LangController([super.value = AppLang.en]);
 
   static const prefsKey = 'lang';
 
   Future<void> load() async {
     final p = await SharedPreferences.getInstance();
-    value = p.getString(prefsKey) == 'en' ? AppLang.en : AppLang.fa;
+    value = p.getString(prefsKey) == 'fa' ? AppLang.fa : AppLang.en;
   }
 
   Future<void> set(AppLang l) async {
@@ -227,7 +227,7 @@ class Strings extends InheritedWidget {
   final S s;
 
   static S of(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<Strings>()?.s ?? const S(AppLang.fa);
+      context.dependOnInheritedWidgetOfExactType<Strings>()?.s ?? const S(AppLang.en);
 
   @override
   bool updateShouldNotify(Strings old) => old.s.lang != s.lang;

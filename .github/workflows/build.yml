@@ -1,6 +1,6 @@
-# NeonVPN release build (private repo saeedBzdev/NeonVPN): latest stable Mihomo core, tests, signed arm64 release APK,
+# NeonVPN release build: latest stable Mihomo core, tests, signed arm64 release APK,
 # artifact, and (on a v* tag)
-# a GitHub release with the APK attached. Toolchain = BUILD_NOTES.md:
+# a GitHub release with the APK attached. Toolchain:
 # Flutter 3.50.1 (Dart 3.14), JDK 17, compileSdk 37, Gradle 9.5 / AGP 9.3.1 (wrapper).
 name: Build release APK
 

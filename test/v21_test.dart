@@ -47,7 +47,7 @@ void main() {
       expect(en.t('disconnected'), 'Disconnected');
     });
     test('fa is default and RTL', () {
-      expect(LangController().value, AppLang.fa);
+      expect(LangController().value, AppLang.en);
       expect(fa.dir.name, 'rtl');
       expect(en.dir.name, 'ltr');
       expect(fa.t('appName'), 'نئون وی‌پی‌ان');
