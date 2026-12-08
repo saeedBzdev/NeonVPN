@@ -1,0 +1,32 @@
+# Flutter / Dart
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+build/
+out/
+*.apk
+*.aab
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.DS_Store
+
+# Android
+android/.gradle/
+android/local.properties
+android/app/build/
+android/**/GeneratedPluginRegistrant.java
+.cxx/
+
+# Signing material - never commit
+key.properties
+**/key.properties
+*.jks
+*.keystore
+*.p12
+*.pem
+.env
