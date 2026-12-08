@@ -2,6 +2,11 @@
 
 A simple, lightweight VPN client for Android built on the [Mihomo](https://github.com/MetaCubeX/mihomo) core. Tap once: the app fetches public server lists, tests them, and connects to the best ones.
 
+<p align="center">
+  <img src="docs/screenshots/home.jpg" width="270" alt="Home: connected">
+  <img src="docs/screenshots/settings.jpg" width="270" alt="Settings">
+</p>
+
 ## Features
 
 - One-tap connect with automatic download, latency testing and server selection
