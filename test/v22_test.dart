@@ -1,4 +1,6 @@
 // v2.2.0: maker credit, glass Telegram icon, maker box on home, About sheet, openUrl channel.
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -40,7 +42,8 @@ void main() {
   group('about info', () {
     test('version, maker and links', () {
       expect(kAppVersion, '2.3.1');
-      expect(kAppBuild, 8);
+      expect(kAppBuild, 10);
+      expect(File('pubspec.yaml').readAsStringSync(), contains('version: $kAppVersion+$kAppBuild'));
       expect(kMakerId, 'saeedbzdev');
       expect(kTelegramUrl, 'https://t.me/saeedbzdev');
       expect(kGithubUrl, 'https://github.com/saeedBzdev');
@@ -116,6 +119,8 @@ void main() {
         findsOneWidget);
     expect(find.text('Neon VPN'), findsOneWidget);
     expect(find.text('نسخه‌ی 2.3.1'), findsOneWidget);
+    expect(find.byKey(const Key('about-core')), findsOneWidget);
+    expect(find.text('کلاینت سبک و ساده‌ی VPN با هسته‌ی میهومو'), findsOneWidget);
     expect(find.text('saeedbzdev'), findsOneWidget);
     expect(find.text('github.com/saeedBzdev'), findsOneWidget);
     expect(find.text('t.me/saeedbzdev'), findsOneWidget);
@@ -140,6 +145,9 @@ void main() {
     await t.tap(find.byKey(const Key('about')));
     await _frames(t, 1000);
     expect(find.text('Neon VPN v2.3.1'), findsOneWidget);
+    expect(find.text('A simple VPN client with the Mihomo core'), findsOneWidget);
+    expect(find.text('Mihomo v$kMihomoVersion'), findsOneWidget); // real bundled core version
+    expect(find.textContaining('sing-box'), findsNothing);
     expect(find.text('Maker'), findsOneWidget);
     expect(find.text('GitHub'), findsOneWidget);
     expect(find.text('Telegram'), findsOneWidget);

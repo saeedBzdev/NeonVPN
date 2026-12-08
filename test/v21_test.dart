@@ -1,5 +1,5 @@
-// v2.1.0: IP masking, Persian strings, traffic parsing/metering, core default + migration,
-// sing-box DNS fix.
+// v2.1.0: IP masking, Persian strings, traffic parsing/metering, core pref migration
+// (mihomo-only since v2.3.1+10), mihomo DNS.
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -78,33 +78,34 @@ void main() {
     });
   });
 
-  group('core default + migration', () {
+  group('core pref migration (mihomo only)', () {
     test('fresh install -> mihomo', () async {
       SharedPreferences.setMockInitialValues({});
       final p = await SharedPreferences.getInstance();
-      expect(await loadCoreWithMigration(p), CoreKind.mihomo);
-      expect(p.getString(kPrefCore), 'mihomo');
-      expect(kDefaultCore, CoreKind.mihomo);
-    });
-    test('v2.0.0 saved sing-box -> switched to mihomo once', () async {
-      SharedPreferences.setMockInitialValues({'core': 'singbox'});
-      final p = await SharedPreferences.getInstance();
-      expect(await loadCoreWithMigration(p), CoreKind.mihomo);
+      await migrateCorePref(p);
       expect(p.getString(kPrefCore), 'mihomo');
       expect(p.getBool(kPrefCoreMigrated), isTrue);
     });
-    test('choosing sing-box after the upgrade is kept', () async {
+    test('a saved sing-box choice (even after the 2.1 migration) maps to mihomo', () async {
       SharedPreferences.setMockInitialValues({'core': 'singbox', kPrefCoreMigrated: true});
       final p = await SharedPreferences.getInstance();
-      expect(await loadCoreWithMigration(p), CoreKind.singbox);
+      await migrateCorePref(p);
+      expect(p.getString(kPrefCore), 'mihomo');
     });
-    test('controller starts with mihomo', () {
-      expect(VpnController().core, CoreKind.mihomo);
+    test('a broken (non-string) saved value does not crash', () async {
+      SharedPreferences.setMockInitialValues({'core': 3});
+      final p = await SharedPreferences.getInstance();
+      await migrateCorePref(p);
+      expect(p.getString(kPrefCore), 'mihomo');
+    });
+    test('only core is Mihomo', () {
+      expect(kCoreLabel, 'Mihomo');
+      expect(kMihomoVersion, matches(RegExp(r'^\d+\.\d+\.\d+$')));
     });
   });
 
   group('traffic', () {
-    test('parse /connections totals (sing-box + mihomo shapes)', () {
+    test('parse /connections totals (mihomo shapes)', () {
       expect(parseTrafficTotals('{"connections":[],"downloadTotal":0,"memory":8560640,"uploadTotal":144}'), (144, 0));
       expect(
           parseTrafficTotals(
@@ -133,28 +134,13 @@ void main() {
     });
   });
 
-  group('sing-box Android DNS fix', () {
+  group('mihomo DNS', () {
     final nodes = parseSubscription('ss://${base64Url.encode(utf8.encode('aes-256-gcm:pw'))}@example.com:8388#a');
-    test('never uses the "local" DNS type (no /etc/resolv.conf on Android)', () {
-      final cfg = jsonDecode(buildSingbox(nodes, secret: 's')) as Map<String, dynamic>;
-      final servers = (cfg['dns'] as Map)['servers'] as List;
-      expect(servers.any((s) => (s as Map)['type'] == 'local'), isFalse);
-      final local = servers.firstWhere((s) => (s as Map)['tag'] == 'local') as Map;
-      expect(local['type'], 'udp');
-      expect(local['server'], kFallbackLocalDns);
-      expect((cfg['route'] as Map)['default_domain_resolver'], 'local');
-    });
-    test('uses the phone resolver when given', () {
-      final cfg = jsonDecode(buildSingbox(nodes, secret: 's', systemDns: ['fe80::1%wlan0', '192.168.1.1']))
-          as Map<String, dynamic>;
-      final local = ((cfg['dns'] as Map)['servers'] as List).firstWhere((s) => (s as Map)['tag'] == 'local') as Map;
-      expect(local['server'], '192.168.1.1');
-    });
-    test('pickLocalDns', () {
-      expect(pickLocalDns([]), kFallbackLocalDns);
-      expect(pickLocalDns(['127.0.0.1', '10.0.0.1']), '10.0.0.1');
-      expect(pickLocalDns(['2001:4860:4860::8888']), '2001:4860:4860::8888');
-      expect(pickLocalDns(['fe80::1']), kFallbackLocalDns);
+    test('server names: system resolver, tunnel DNS over TCP through the proxy', () {
+      final y = buildMihomo(nodes, secret: 's');
+      expect(y, contains('"proxy-server-nameserver":\n    - "system"'));
+      expect(y, contains('"tcp://1.1.1.1#proxy"'));
+      expect(y, contains('"DST-PORT,53,dns-out"'));
     });
   });
 }

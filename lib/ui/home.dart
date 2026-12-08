@@ -4,7 +4,6 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/about.dart';
-import '../core/configs.dart';
 import '../core/format.dart';
 import '../core/net.dart';
 import '../core/subscription.dart';
@@ -54,7 +53,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   String _detailText(S s) {
     final p = vpn.phase;
     if (p == VpnPhase.disconnected && vpn.detail == Msg.none) return s.t('tapToConnect');
-    if (p == VpnPhase.connected) return s.t('via', coreLabel(vpn.core));
+    if (p == VpnPhase.connected) return s.t('via', kCoreLabel);
     return s.msg(vpn.detail, vpn.detailArg);
   }
 
@@ -438,8 +437,6 @@ class SettingsSheet extends StatelessWidget {
   final LangController lang;
   final VoidCallback? onAbout;
 
-  static const _order = [CoreKind.mihomo, CoreKind.singbox];
-
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -494,31 +491,6 @@ class SettingsSheet extends StatelessWidget {
                       ],
                     ),
                     const SizedBox(height: 16),
-                    _SectionTitle(s.t('core')),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        for (final c in _order) ...[
-                          Expanded(
-                            child: _Choice(
-                              key: Key('core-${c.name}'),
-                              label: coreLabel(c),
-                              sub: 'v${coreVersion(c)}',
-                              badge: c == kDefaultCore ? s.t('recommended') : null,
-                              selected: vpn.core == c,
-                              enabled: vpn.phase == VpnPhase.disconnected || vpn.phase == VpnPhase.connected,
-                              onTap: () => vpn.setCore(c),
-                            ),
-                          ),
-                          if (c != _order.last) const SizedBox(width: 10),
-                        ],
-                      ],
-                    ),
-                    if (vpn.phase == VpnPhase.connected)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 8),
-                        child: Text(s.t('switchReconnects'), style: const TextStyle(fontSize: 12, color: kInkSoft)),
-                      ),
                     const SizedBox(height: 14),
                     Row(
                       children: [
@@ -542,7 +514,8 @@ class SettingsSheet extends StatelessWidget {
                       children: [
                         Expanded(
                           child: Text(
-                            s.t('version').replaceAll('{}', kAppVersion),
+                            '${s.t('version').replaceAll('{}', kAppVersion)} · $kCoreLabel v$kMihomoVersion',
+                            key: const Key('core-version'),
                             style: const TextStyle(fontSize: 11.5, color: kInkFaint),
                           ),
                         ),
@@ -560,7 +533,7 @@ class SettingsSheet extends StatelessWidget {
                             await Clipboard.setData(
                               ClipboardData(
                                 text:
-                                    'Neon VPN $kAppVersion · ${coreLabel(vpn.core)}\n'
+                                    'Neon VPN $kAppVersion · $kCoreLabel $kMihomoVersion\n'
                                     '${vpn.detail.name} ${vpn.detailArg}\n$log',
                               ),
                             );
@@ -634,22 +607,18 @@ class _Choice extends StatelessWidget {
   const _Choice({
     super.key,
     required this.label,
-    this.sub,
-    this.badge,
     required this.selected,
-    this.enabled = true,
     required this.onTap,
   });
   final String label;
-  final String? sub, badge;
-  final bool selected, enabled;
+  final bool selected;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     const accent = Color(0xFF00A57F);
     return GestureDetector(
-      onTap: enabled && !selected ? onTap : null,
+      onTap: !selected ? onTap : null,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 250),
         padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 12),
@@ -670,41 +639,10 @@ class _Choice extends StatelessWidget {
             ),
             const SizedBox(width: 8),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // the badge drops to its own line when the card is too narrow
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 2,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Text(
-                        label,
-                        maxLines: 1,
-                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: kInk),
-                      ),
-                      if (badge != null)
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                          decoration: BoxDecoration(
-                            color: accent.withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Text(
-                            badge!,
-                            maxLines: 1,
-                            style: const TextStyle(fontSize: 10, color: accent, fontWeight: FontWeight.w700),
-                          ),
-                        ),
-                    ],
-                  ),
-                  if (sub != null)
-                    Directionality(
-                      textDirection: TextDirection.ltr,
-                      child: Text(sub!, style: const TextStyle(fontSize: 11, color: kInkSoft)),
-                    ),
-                ],
+              child: Text(
+                label,
+                maxLines: 1,
+                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: kInk),
               ),
             ),
           ],

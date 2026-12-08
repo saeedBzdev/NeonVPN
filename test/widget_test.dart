@@ -43,9 +43,10 @@ void main() {
     expect(find.textContaining('workers.dev'), findsNothing);
     await t.tap(find.byKey(const Key('settings')));
     await _frames(t);
-    expect(find.text('sing-box'), findsOneWidget);
-    expect(find.text('Mihomo'), findsOneWidget);
-    expect(find.textContaining('پیشنهادی'), findsOneWidget); // recommended tag on Mihomo
+    expect(find.text('sing-box'), findsNothing); // core picker removed: Mihomo only
+    expect(find.byKey(const Key('core-mihomo')), findsNothing);
+    expect(find.byKey(const Key('core-version')), findsOneWidget);
+    expect(find.textContaining('Mihomo v$kMihomoVersion'), findsOneWidget);
     expect(find.textContaining('workers.dev'), findsNothing);
 
     // switch to English in the settings sheet

@@ -1,5 +1,5 @@
-// v2.3.1: Method 2 "no servers" fix - unknown uTLS fingerprints (fp=unsafe) no longer break the
-// sing-box config, unbuildable nodes are dropped per core, subscription download falls back to
+// v2.3.1: Method 2 "no servers" fix - unknown uTLS fingerprints (fp=unsafe) are dropped,
+// unbuildable nodes are dropped before the config is built, subscription download falls back to
 // other User-Agents (HTTP error / unusable body) and to DNS-over-HTTPS + connect-by-IP (network
 // error). The real Method 2 fixture lives in test/local_fixtures/ (gitignored, local only).
 import 'dart:io';
@@ -19,18 +19,16 @@ const _ss = 'ss://YWVzLTI1Ni1nY206cGFzcw@5.6.7.8:8388#ss';
 
 void main() {
   group('fingerprints', () {
-    test('fp=unsafe dropped for both cores, reality falls back to chrome', () {
+    test('fp=unsafe dropped, reality falls back to chrome', () {
       final n = parseLink(_vless)!;
-      expect(coreFingerprint(CoreKind.singbox, n), '');
-      expect(coreFingerprint(CoreKind.mihomo, n), '');
-      final o = singboxOutbound(n, 'n0')!;
-      expect((o['tls'] as Map).containsKey('utls'), isFalse);
+      expect(coreFingerprint(n), '');
+      expect(mihomoProxy(n, 'n0')!.containsKey('client-fingerprint'), isFalse);
       final r = parseLink('vless://ae68de8d-c846-4891-bfd9-e738843abce2@1.2.3.4:443?security=reality'
           '&pbk=MvEgLTpmxH_m5_gdgGpNcg37hO5UBwpwJIXzN6Ts0CM&sni=www.speedtest.net&fp=weird&type=tcp#r')!;
-      expect(coreFingerprint(CoreKind.singbox, r), 'chrome');
-      final rnd = parseLink(_vless.replaceFirst('fp=unsafe', 'fp=random'))!;
-      expect(coreFingerprint(CoreKind.singbox, rnd), 'randomized');
-      expect(coreFingerprint(CoreKind.mihomo, rnd), 'random');
+      expect(coreFingerprint(r), 'chrome');
+      expect(mihomoProxy(r, 'n0')!['client-fingerprint'], 'chrome');
+      final rnd = parseLink(_vless.replaceFirst('fp=unsafe', 'fp=randomized'))!;
+      expect(coreFingerprint(rnd), 'random');
     });
   });
 
@@ -86,24 +84,17 @@ void main() {
 
   group('Method 2 real subscription (local fixture)', () {
     final have = File(_fixture).existsSync();
-    test('>0 servers per core and configs pass each core\'s own check', () {
+    test('>0 servers and the config passes mihomo -t', () {
       final nodes = parseSubscription(File(_fixture).readAsStringSync());
-      final sb = nodesForCore(CoreKind.singbox, nodes);
-      final mh = nodesForCore(CoreKind.mihomo, nodes);
+      final mh = nodesForCore(nodes);
       // ignore: avoid_print
-      print('Method 2: parsed ${nodes.length}, sing-box ${sb.length}, mihomo ${mh.length}');
-      expect(sb, isNotEmpty);
-      expect(mh, isNotEmpty);
+      print('Method 2: parsed ${nodes.length}, mihomo ${mh.length}');
+      expect(mh.length, nodes.length);
       final dir = Directory.systemTemp.createTempSync('m2');
-      File('${dir.path}/s.json').writeAsStringSync(buildConfig(CoreKind.singbox, sb, secret: 't'));
-      File('${dir.path}/m.yaml').writeAsStringSync(buildConfig(CoreKind.mihomo, mh, secret: 't'));
-      final sbBin = '$_cores/sing-box-1.14.7-linux-arm64/sing-box';
-      if (File(sbBin).existsSync()) {
-        final r = Process.runSync(sbBin, ['check', '-c', '${dir.path}/s.json']);
-        expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
-      }
-      if (File('$_cores/mh').existsSync()) {
-        final r = Process.runSync('$_cores/mh', ['-t', '-d', dir.path, '-f', '${dir.path}/m.yaml']);
+      File('${dir.path}/m.yaml').writeAsStringSync(buildConfig(mh, secret: 't'));
+      final bin = Platform.environment['MIHOMO_BIN'] ?? '$_cores/mh';
+      if (File(bin).existsSync()) {
+        final r = Process.runSync(bin, ['-t', '-d', dir.path, '-f', '${dir.path}/m.yaml']);
         expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
       }
     }, skip: have ? false : 'local fixture not present');

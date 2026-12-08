@@ -16,13 +16,18 @@ if (keystorePropertiesFile.exists()) {
 android {
     namespace = "com.neonvpn.neonvpn"
     compileSdk = flutter.compileSdkVersion
+    // Pinned so AGP finds an NDK on the CI runner (workflow installs ndk;28.2.13676358) and strips
+    // libflutter.so (~170 MB unstripped -> ~11 MB). Without an NDK AGP only warns "Unable to strip".
+    ndkVersion = "28.2.13676358"
 
-    // sing-box, mihomo and tun2socks are executables shipped as lib*.so and launched with
+    // mihomo and tun2socks are executables shipped as lib*.so and launched with
     // ProcessBuilder from nativeLibraryDir, so native libs must be extracted (legacy packaging).
     packaging {
         jniLibs {
             useLegacyPackaging = true
-            keepDebugSymbols += "**/*.so"
+            // Only the bundled (already stripped) core executables are left untouched, so their bytes
+            // keep matching cores/SHA256SUMS; everything else (libflutter.so, libapp.so) is stripped.
+            keepDebugSymbols += setOf("**/libmihomo.so", "**/libtun2socks.so")
             // arm64 only (Xiaomi & other modern phones).
             excludes += setOf("lib/x86/**", "lib/x86_64/**", "lib/armeabi-v7a/**")
         }
@@ -86,6 +91,8 @@ flutter {
 // aarch64 binutils right after native libs are merged.
 tasks.matching { it.name == "mergeReleaseNativeLibs" }.configureEach {
     doLast {
+        // Sandbox only (aarch64 host without an NDK). On CI (x86_64) AGP strips with the NDK.
+        if (System.getProperty("os.arch") != "aarch64") return@doLast
         val strip = File("/usr/bin/strip")
         if (!strip.exists()) return@doLast
         outputs.files.asFileTree.matching { include("**/arm64-v8a/libflutter.so") }.forEach { so ->

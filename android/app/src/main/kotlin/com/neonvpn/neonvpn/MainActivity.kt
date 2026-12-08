@@ -3,7 +3,6 @@ package com.neonvpn.neonvpn
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.ConnectivityManager
 import android.net.TrafficStats
 import android.net.VpnService
 import android.os.Build
@@ -51,8 +50,7 @@ class MainActivity : FlutterActivity() {
                     }
                     "writeConfig" -> {
                         try {
-                            val core = call.argument<String>("core") ?: "mihomo"
-                            val f = NeonVpnService.configFile(this, core)
+                            val f = NeonVpnService.configFile(this)
                             f.parentFile?.mkdirs()
                             f.writeText(call.argument<String>("config") ?: "")
                             result.success(true)
@@ -63,7 +61,7 @@ class MainActivity : FlutterActivity() {
                     "start" -> {
                         val i = Intent(this, NeonVpnService::class.java)
                             .setAction(NeonVpnService.ACTION_START)
-                            .putExtra(NeonVpnService.EXTRA_CORE, call.argument<String>("core") ?: "mihomo")
+                            .putExtra(NeonVpnService.EXTRA_CORE, NeonVpnService.CORE)
                         NeonVpnService.state = "starting"
                         NeonVpnService.error = ""
                         if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
@@ -92,22 +90,6 @@ class MainActivity : FlutterActivity() {
                         "core" to NeonVpnService.coreName,
                     ))
                     "log" -> result.success(NeonVpnService.recentLog())
-                    // Resolvers of the current underlying network (this app is excluded from its own
-                    // VPN, so activeNetwork is the real Wi-Fi/mobile network). Used by the sing-box
-                    // config: its "local" DNS can't work on Android (no /etc/resolv.conf).
-                    "systemDns" -> {
-                        val out = ArrayList<String>()
-                        try {
-                            val cm = getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
-                            val nets = if (Build.VERSION.SDK_INT >= 23) listOfNotNull(cm.activeNetwork) else emptyList()
-                            for (n in nets) {
-                                val lp = cm.getLinkProperties(n) ?: continue
-                                for (a in lp.dnsServers) a.hostAddress?.let { if (!out.contains(it)) out.add(it) }
-                            }
-                        } catch (_: Exception) {
-                        }
-                        result.success(out)
-                    }
                     // Fallback traffic counters: bytes of this uid (the cores run as child processes
                     // under it). Returns -1 when the device doesn't support per-uid stats.
                     "uidTraffic" -> result.success(mapOf(

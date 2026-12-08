@@ -1,4 +1,5 @@
-# NeonVPN release build (private repo saeedBzdev/NeonVPN): tests, signed arm64 release APK, artifact, and (on a v* tag)
+# NeonVPN release build (private repo saeedBzdev/NeonVPN): latest stable Mihomo core, tests, signed arm64 release APK,
+# artifact, and (on a v* tag)
 # a GitHub release with the APK attached. Toolchain = BUILD_NOTES.md:
 # Flutter 3.50.1 (Dart 3.14), JDK 17, compileSdk 37, Gradle 9.5 / AGP 9.3.1 (wrapper).
 name: Build release APK
@@ -24,16 +25,67 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      # libmihomo.so / libsingbox.so are stored xz-compressed in 4 MB parts (cores/, see cores/README.md).
-      - name: Restore bundled cores
+      # Mihomo is the only core and is always the latest STABLE release (no prerelease/Alpha/draft).
+      # Download + checksum failures fail the build: never a silent fallback to an older core.
+      - name: Resolve latest stable Mihomo
+        id: mihomo
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
+          api() { curl -fsSL --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$@"; }
+          api "https://api.github.com/repos/MetaCubeX/mihomo/releases?per_page=40" > /tmp/mh_releases.json
+          tag=$(jq -r '[.[] | select(.draft == false and .prerelease == false
+                         and (.tag_name | test("^v[0-9]+\\.[0-9]+\\.[0-9]+$")))]
+                       | sort_by(.published_at) | last | .tag_name // empty' /tmp/mh_releases.json)
+          latest=$(api https://api.github.com/repos/MetaCubeX/mihomo/releases/latest | jq -r '.tag_name // empty')
+          [ -n "$tag" ] || { echo "::error::No stable Mihomo release found"; exit 1; }
+          if [ -n "$latest" ] && [ "$latest" != "$tag" ]; then
+            echo "::warning::releases/latest says $latest, newest stable by date is $tag; using $tag"
+          fi
+          jq --arg t "$tag" '.[] | select(.tag_name == $t)' /tmp/mh_releases.json > /tmp/mh_rel.json
+          [ "$(jq -r .prerelease /tmp/mh_rel.json)" = "false" ] || { echo "::error::$tag is a prerelease"; exit 1; }
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+          echo "Mihomo latest stable: $tag"
+
+      - name: Download + verify Mihomo (android-arm64 for the APK, linux-amd64 for mihomo -t)
+        env:
+          TAG: ${{ steps.mihomo.outputs.tag }}
+        run: |
+          set -euo pipefail
+          fetch() { # $1 = asset name, $2 = output file; sha-256 must equal the digest GitHub publishes
+            url=$(jq -r --arg n "$1" '.assets[] | select(.name == $n) | .browser_download_url' /tmp/mh_rel.json)
+            want=$(jq -r --arg n "$1" '.assets[] | select(.name == $n) | .digest // empty' /tmp/mh_rel.json | sed 's/^sha256://')
+            [ -n "$url" ] || { echo "::error::asset $1 not in Mihomo $TAG"; exit 1; }
+            [ -n "$want" ] || { echo "::error::no published sha256 digest for $1"; exit 1; }
+            curl -fsSL --retry 3 -o "$2" "$url"
+            got=$(sha256sum "$2" | awk '{print $1}')
+            [ "$got" = "$want" ] || { echo "::error::checksum mismatch for $1 (got $got, want $want)"; exit 1; }
+            echo "verified $1 sha256 $got"
+          }
+          fetch "mihomo-android-arm64-v8-$TAG.gz" /tmp/mihomo-android.gz
+          fetch "mihomo-linux-amd64-$TAG.gz" /tmp/mihomo-linux.gz
           d=android/app/src/main/jniLibs/arm64-v8a
           mkdir -p "$d"
-          for c in libmihomo libsingbox; do
-            cat cores/$c.so.xz.part* | xz -d > "$d/$c.so"
-          done
-          (cd "$d" && sha256sum -c "$GITHUB_WORKSPACE/cores/SHA256SUMS")
+          rm -f "$d/libsingbox.so"
+          gunzip -c /tmp/mihomo-android.gz > "$d/libmihomo.so"
+          chmod 755 "$d/libmihomo.so"
+          info=$(file -b "$d/libmihomo.so"); echo "$info"
+          echo "$info" | grep -q 'ARM aarch64' || { echo "::error::libmihomo.so is not an arm64 ELF"; exit 1; }
+          if ! echo "$info" | grep -q ', stripped'; then
+            STRIP=$(ls "$ANDROID_HOME"/ndk/*/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip 2>/dev/null | sort -V | tail -1 || true)
+            [ -n "$STRIP" ] || STRIP=$(command -v llvm-strip || command -v strip)
+            "$STRIP" --strip-unneeded "$d/libmihomo.so"
+          fi
+          gunzip -c /tmp/mihomo-linux.gz > /tmp/mihomo && chmod 755 /tmp/mihomo
+          /tmp/mihomo -v | tee /tmp/mihomo_v.txt
+          grep -q "$TAG" /tmp/mihomo_v.txt || { echo "::error::mihomo -v does not report $TAG"; exit 1; }
+          (cd "$d" && sha256sum libmihomo.so libtun2socks.so) > /tmp/cores.sha256
+          grep libtun2socks.so cores/SHA256SUMS | (cd "$d" && sha256sum -c -)
+          cat /tmp/cores.sha256
           ls -l "$d"
+          echo "MIHOMO_BIN=/tmp/mihomo" >> "$GITHUB_ENV"
 
       - name: Check signing secrets
         env:
@@ -65,6 +117,9 @@ jobs:
           yes | "$SDKM" --licenses > /dev/null || true
           "$SDKM" --install "platforms;android-37" "build-tools;36.0.0" > /dev/null \
             || echo "::warning::sdkmanager could not preinstall platform 37; AGP will download it"
+          # NDK for AGP's native-lib strip step (matches ndkVersion in android/app/build.gradle.kts).
+          "$SDKM" --install "ndk;28.2.13676358" > /dev/null
+          ls "$ANDROID_HOME/ndk"
 
       - uses: subosito/flutter-action@v2
         with:
@@ -91,8 +146,15 @@ jobs:
       - name: flutter pub get
         run: flutter pub get
 
+      # Tests run `mihomo -t` (MIHOMO_BIN = linux build of the same release) on generated configs.
       - name: flutter test
-        run: flutter test
+        run: flutter test --dart-define=MIHOMO_VERSION=${{ steps.mihomo.outputs.version }}
+
+      - name: mihomo -t on the synthetic fixture config
+        run: |
+          set -euo pipefail
+          dart run tool/gen_configs.dart test/fixtures_all.txt /tmp/mtest > /dev/null
+          /tmp/mihomo -t -d /tmp/mtest -f /tmp/mtest/mihomo.yaml
 
       - name: Write keystore + key.properties
         env:
@@ -113,7 +175,13 @@ jobs:
           [ -s /tmp/expected_cert.txt ] || { echo "::error::Could not read the keystore (wrong password/alias?)"; exit 1; }
 
       - name: Build release APK (arm64)
-        run: flutter build apk --release --target-platform android-arm64
+        run: |
+          set -o pipefail
+          flutter build apk --release --target-platform android-arm64 \
+            --dart-define=MIHOMO_VERSION=${{ steps.mihomo.outputs.version }} 2>&1 | tee /tmp/build.log
+          if grep -qi 'Unable to strip' /tmp/build.log; then
+            echo "::error::AGP could not strip native libraries"; exit 1
+          fi
 
       - name: Verify signature and rename
         id: apk
@@ -134,6 +202,17 @@ jobs:
           grep -q "versionName='$v'" /tmp/badging.txt
           grep -q "versionCode='${{ steps.ver.outputs.code }}'" /tmp/badging.txt
           echo "APK size: $(stat -c %s "$out") bytes"
+          unzip -lv "$out" 'lib/*'
+          # mihomo + tun2socks byte-identical to the verified files; no sing-box, no other ABIs
+          mkdir -p /tmp/apklib && unzip -o -q "$out" 'lib/*' -d /tmp/apklib
+          (cd /tmp/apklib/lib/arm64-v8a && sha256sum -c /tmp/cores.sha256)
+          [ "$(ls /tmp/apklib/lib)" = "arm64-v8a" ] || { echo "::error::unexpected ABIs: $(ls /tmp/apklib/lib)"; exit 1; }
+          extra=$(ls /tmp/apklib/lib/arm64-v8a | grep -vxE 'libmihomo\.so|libtun2socks\.so|libflutter\.so|libapp\.so|libdatastore_shared_counter\.so' || true)
+          [ -z "$extra" ] || { echo "::error::unexpected native libs: $extra"; exit 1; }
+          echo "Mihomo in APK: ${{ steps.mihomo.outputs.tag }}"
+
+          fl=$(stat -c %s /tmp/apklib/lib/arm64-v8a/libflutter.so)
+          [ "$fl" -lt 60000000 ] || { echo "::error::libflutter.so is $fl bytes (not stripped)"; exit 1; }
           sha256sum "$out" | tee "$out.sha256"
           echo "file=$out" >> "$GITHUB_OUTPUT"
           rm -f android/app/neonvpn-release.jks android/key.properties

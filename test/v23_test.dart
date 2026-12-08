@@ -107,25 +107,21 @@ void main() {
       expect(parseSubscription(''), isEmpty);
     });
 
-    test('per-core filtering: sing-box drops xhttp, mihomo keeps it', () {
+    test('mihomo builds every protocol incl. xhttp (no node types lost)', () {
       final nodes = parseSubscription([_tuic, _wg, _xhttp, _vision].join('\n'));
-      expect(nodesForCore(CoreKind.mihomo, nodes).length, 4);
-      expect(nodesForCore(CoreKind.singbox, nodes).map((n) => n.network), isNot(contains('xhttp')));
-      expect(nodesForCore(CoreKind.singbox, nodes).length, 3);
+      expect(nodesForCore(nodes).length, 4);
+      expect(nodesForCore(nodes).map((n) => n.network), contains('xhttp'));
     });
 
-    test('sing-box: wireguard endpoint + tuic outbound in the groups', () {
-      final nodes = nodesForCore(CoreKind.singbox, parseSubscription([_wg, _tuic].join('\n')));
-      final j = jsonDecode(buildSingbox(nodes, secret: 's')) as Map<String, dynamic>;
-      final ep = (j['endpoints'] as List).single as Map;
-      expect(ep['type'], 'wireguard');
-      expect(ep['tag'], 'n0');
-      expect((ep['peers'] as List).single['reserved'], [1, 2, 3]);
-      final outs = (j['outbounds'] as List).cast<Map>();
-      final tuic = outs.firstWhere((o) => o['tag'] == 'n1');
+    test('mihomo: wireguard + tuic proxies in the groups', () {
+      final nodes = nodesForCore(parseSubscription([_wg, _tuic].join('\n')));
+      final wg = mihomoProxy(nodes[0], 'n0')!;
+      expect(wg['type'], 'wireguard');
+      expect(wg['reserved'], [1, 2, 3]);
+      final tuic = mihomoProxy(nodes[1], 'n1')!;
       expect(tuic['type'], 'tuic');
-      expect(tuic['congestion_control'], 'cubic');
-      expect(outs.firstWhere((o) => o['tag'] == 'auto')['outbounds'], ['n0', 'n1']);
+      final y = buildMihomo(nodes, secret: 's');
+      expect(y, contains('"type": "url-test"\n    "proxies":\n      - "n0"\n      - "n1"\n'));
     });
 
     test('mihomo: wireguard / tuic / xhttp proxies', () {
@@ -152,7 +148,7 @@ void main() {
           for (final src in methodSources(m)) ...src,
       ];
       expect(urls.toSet().length, urls.length);
-      expect(urls.length, 7);
+      expect(urls.length, 6);
       for (final u in urls) {
         expect(u, startsWith('https://'));
       }

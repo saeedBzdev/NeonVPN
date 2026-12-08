@@ -1,5 +1,5 @@
-// v2.3.1: Method 4 («روش چهارم») = two public lists (hysteria2 + wireguard) merged into one method;
-// each list is fetched from its primary URL first, then from a CDN mirror. The method buttons sit
+// v2.3.1: multi-list / mirrored methods (Method 2 and Method 4 are public GitHub lists, raw first,
+// jsDelivr mirror second; the merge logic is still covered with synthetic lists). The method buttons sit
 // together in one premium glass card. Real list contents live only in test/local_fixtures/
 // (gitignored, local only).
 import 'dart:convert';
@@ -31,27 +31,35 @@ final _wg = 'wireguard://${Uri.encodeComponent(_priv)}@162.159.192.1:2408'
 
 void main() {
   group('method 4 sources', () {
-    test('two lists, each primary then CDN mirror, all https and hidden', () {
+    test('Method 2 + Method 4: one public list each, GitHub raw then jsDelivr, all hidden', () {
       expect(kMethodCount, 4);
-      final src = methodSources(3);
-      expect(src.length, 2);
-      for (final mirrors in src) {
+      for (final m in [1, 3]) {
+        final src = methodSources(m);
+        expect(src.length, 1);
+        final mirrors = src.single;
         expect(mirrors.length, 2);
         expect(Uri.parse(mirrors[0]).host, 'raw.githubusercontent.com');
         expect(Uri.parse(mirrors[1]).host, 'cdn.jsdelivr.net');
         expect(mirrors.every((u) => u.startsWith('https://')), isTrue);
+        expect(methodUrl(m), mirrors[0]);
+        // jsDelivr mirror = /gh/<owner>/<repo>@main/<path> of the same file
+        final raw = Uri.parse(mirrors[0]).pathSegments; // owner, repo, refs, heads, main, path...
+        expect(raw.sublist(2, 5), ['refs', 'heads', 'main']);
+        expect(mirrors[1], 'https://cdn.jsdelivr.net/gh/${raw[0]}/${raw[1]}@main/${raw.sublist(5).join('/')}');
       }
-      expect(src[0][0], endsWith('/hysteria2.txt'));
-      expect(src[1][0], endsWith('/wireguard.txt'));
-      expect(methodUrl(3), src[0][0]);
-      // single-list methods are unchanged
-      for (var m = 0; m < 3; m++) {
+      expect(methodSources(1).single.first, endsWith('/configs/proxy_configs.txt'));
+      expect(methodSources(3).single.first, endsWith('/configs.txt'));
+      // the old Method 2 panel and the two old Method 4 lists are gone
+      final all = [for (var m = 0; m < kMethodCount; m++) ...methodSources(m).expand((x) => x)];
+      expect(all.any((u) => u.contains('mechanicfkkhk') || u.contains('10ium')), isFalse);
+      // Direct + Method 3 stay single-URL methods
+      for (final m in [0, 2]) {
         expect(methodSources(m), [
           [methodUrl(m)]
         ]);
       }
       final code = File('lib/core/subscription.dart').readAsStringSync();
-      for (final u in src.expand((m) => m)) {
+      for (final u in all) {
         final uri = Uri.parse(u);
         expect(code.contains(u), isFalse);
         expect(code.contains(uri.host), isFalse);
@@ -73,7 +81,7 @@ void main() {
   group('method 4 refresh', () {
     setUp(() => SharedPreferences.setMockInitialValues({}));
 
-    test('primary fails -> mirror; both lists merged and cached under sub_body_m3', () async {
+    test('primary fails -> mirror; both lists merged and cached under sub_body_m3_l2', () async {
       final calls = <String>[];
       final s = SubscriptionStore.sources(3, const [
         ['https://p.example/hy.txt', 'https://m.example/hy.txt'],
@@ -90,7 +98,7 @@ void main() {
       expect(calls, containsAll(['https://p.example/hy.txt', 'https://m.example/hy.txt', 'https://p.example/wg.txt']));
       expect(calls.contains('https://m.example/wg.txt'), isFalse);
       final p = await SharedPreferences.getInstance();
-      expect(p.getString('sub_body_m3'), isNotNull);
+      expect(p.getString('sub_body_m3_l2'), isNotNull);
       final again = SubscriptionStore(3);
       await again.loadCached();
       expect(again.nodes.length, 3);
@@ -109,7 +117,7 @@ void main() {
     });
 
     test('everything down -> false, cached list kept', () async {
-      SharedPreferences.setMockInitialValues({'sub_body_m3': _hy});
+      SharedPreferences.setMockInitialValues({'sub_body_m3_l2': _hy});
       final s = SubscriptionStore.sources(3, const [
         ['https://p.example/hy.txt', 'https://m.example/hy.txt'],
         ['https://p.example/wg.txt'],
@@ -123,29 +131,22 @@ void main() {
 
   group('method 4 real lists (local fixtures)', () {
     final have = File(_hyFix).existsSync() && File(_wgFix).existsSync();
-    test('merged list builds for both cores and passes sing-box check + mihomo -t', () {
+    test('merged list builds for mihomo and passes mihomo -t', () {
       final merged = mergeSubBodies([File(_hyFix).readAsStringSync(), File(_wgFix).readAsStringSync()]);
       final nodes = parseSubscription(merged);
-      final sb = nodesForCore(CoreKind.singbox, nodes);
-      final mh = nodesForCore(CoreKind.mihomo, nodes);
+      final mh = nodesForCore(nodes);
       // ignore: avoid_print
       print('Method 4: lines ${merged.split('\n').length}, parsed ${nodes.length} '
           '(hy2 ${nodes.where((n) => n.proto == Proto.hysteria2).length}, '
-          'wg ${nodes.where((n) => n.proto == Proto.wireguard).length}), sing-box ${sb.length}, mihomo ${mh.length}');
-      expect(sb, isNotEmpty);
-      expect(mh, isNotEmpty);
+          'wg ${nodes.where((n) => n.proto == Proto.wireguard).length}), mihomo ${mh.length}');
+      expect(mh.length, nodes.length);
       expect(nodes.any((n) => n.proto == Proto.wireguard), isTrue);
       expect(nodes.any((n) => n.proto == Proto.hysteria2), isTrue);
       final dir = Directory.systemTemp.createTempSync('m4');
-      File('${dir.path}/s.json').writeAsStringSync(buildConfig(CoreKind.singbox, sb, secret: 't'));
-      File('${dir.path}/m.yaml').writeAsStringSync(buildConfig(CoreKind.mihomo, mh, secret: 't'));
-      final sbBin = '$_cores/sing-box-1.14.7-linux-arm64/sing-box';
-      if (File(sbBin).existsSync()) {
-        final r = Process.runSync(sbBin, ['check', '-c', '${dir.path}/s.json']);
-        expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
-      }
-      if (File('$_cores/mh').existsSync()) {
-        final r = Process.runSync('$_cores/mh', ['-t', '-d', dir.path, '-f', '${dir.path}/m.yaml']);
+      File('${dir.path}/m.yaml').writeAsStringSync(buildConfig(mh, secret: 't'));
+      final bin = Platform.environment['MIHOMO_BIN'] ?? '$_cores/mh';
+      if (File(bin).existsSync()) {
+        final r = Process.runSync(bin, ['-t', '-d', dir.path, '-f', '${dir.path}/m.yaml']);
         expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
       }
     }, skip: have ? false : 'local fixtures not present');

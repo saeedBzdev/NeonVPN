@@ -1,7 +1,8 @@
 // Share-link parser: ss (SIP002 / legacy / SS-2022), hysteria2/hy2, vless, vmess, trojan,
 // tuic (v5), wireguard:// / wg:// / warp:// (links that carry keys) and WireGuard/WARP .conf blocks.
-// Produces protocol-neutral [Node]s that the sing-box and mihomo generators consume.
+// Produces protocol-neutral [Node]s that the mihomo config generator consumes.
 import 'dart:convert';
+import 'dart:io';
 
 enum Proto { shadowsocks, hysteria2, vless, vmess, trojan, tuic, wireguard }
 
@@ -89,7 +90,9 @@ class Node {
   bool get tls => security == 'tls' || security == 'reality';
 
   /// Stable identity used to de-duplicate a subscription.
-  String get key => '${proto.name}|$server|$port|$uuid|$password|$method|$network|$path|$security|$privateKey';
+  String get key =>
+      '${proto.name}|${server.toLowerCase()}|$port|$uuid|$password|$method|$network|$path|$security|$privateKey|'
+      '${sni.toLowerCase()}|${host.toLowerCase()}';
 
   @override
   String toString() => '${proto.name}://$server:$port ($name)';
@@ -190,8 +193,27 @@ Node? parseLink(String link) {
 /// Entries a core would reject (and that would fail the whole config) are skipped here.
 bool _valid(Node n) {
   if (n.server.isEmpty || n.port < 1 || n.port > 65535) return false;
+  if (isLocalAddress(n.server)) return false;
   if ((n.proto == Proto.vmess || n.proto == Proto.vless || n.proto == Proto.tuic) && n.uuid.isEmpty) return false;
   return true;
+}
+
+/// Loopback / unspecified / private / link-local server addresses (e.g. "SNI spoofing" entries
+/// pointing at 127.0.0.1 that need a local helper app) can never work from the phone.
+bool isLocalAddress(String host) {
+  var h = host.trim().toLowerCase();
+  if (h.startsWith('[') && h.endsWith(']')) h = h.substring(1, h.length - 1);
+  if (h == 'localhost' || h.endsWith('.localhost')) return true;
+  final a = InternetAddress.tryParse(h);
+  if (a == null) return false;
+  if (a.isLoopback || a.isLinkLocal) return true;
+  final b = a.rawAddress;
+  if (a.type == InternetAddressType.IPv4) {
+    return b[0] == 0 || b[0] == 10 || (b[0] == 172 && b[1] >= 16 && b[1] < 32) || (b[0] == 192 && b[1] == 168) ||
+        (b[0] == 100 && b[1] >= 64 && b[1] < 128);
+  }
+  if (b.every((x) => x == 0)) return true; // ::
+  return (b[0] & 0xfe) == 0xfc; // fc00::/7
 }
 
 Node? _parseLink(String link) {
@@ -398,7 +420,7 @@ Node? _parseVlessTrojan(String l, Proto proto) {
   if (network == 'raw') network = 'tcp';
   if (network == 'h2') network = 'http';
   if (network == 'splithttp') network = 'xhttp';
-  // xhttp: VLESS only, mihomo only (sing-box has no xhttp transport; filtered per core)
+  // xhttp: VLESS only (mihomo `network: xhttp`)
   if (network == 'xhttp' && proto != Proto.vless) return null;
   if (!const {'tcp', 'ws', 'grpc', 'http', 'httpupgrade', 'xhttp'}.contains(network)) return null; // kcp/quic
   if (network == 'tcp' && (q['headertype'] ?? 'none') == 'http') return null;

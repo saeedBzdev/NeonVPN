@@ -22,8 +22,8 @@ import java.util.ArrayDeque
 /**
  * Neon VPN service.
  *
- * Phase 1 (ACTION_START): foreground notification, then the selected core (sing-box or mihomo,
- * shipped as lib*.so executables in nativeLibraryDir) is started as a child process with the
+ * Phase 1 (ACTION_START): foreground notification, then the mihomo core (the only core since
+ * v2.3.1+10; shipped as a lib*.so executable in nativeLibraryDir) is started as a child process with the
  * config Dart generated. It exposes a mixed SOCKS/HTTP inbound on 127.0.0.1:10808 and a Clash API
  * on 127.0.0.1:19090, which Dart uses to delay-test and pick a server.
  *
@@ -63,8 +63,10 @@ class NeonVpnService : VpnService() {
 
         fun recentLog(): String = synchronized(logLines) { logLines.joinToString("\n") }
 
-        fun configFile(ctx: Context, core: String): File =
-            File(ctx.filesDir, if (core == "mihomo") "mihomo/config.yaml" else "singbox/config.json")
+        /** Mihomo is the only core (v2.3.1+10): any requested core name maps to mihomo. */
+        const val CORE = "mihomo"
+
+        fun configFile(ctx: Context): File = File(ctx.filesDir, "mihomo/config.yaml")
     }
 
     private var coreProc: Process? = null
@@ -87,7 +89,7 @@ class NeonVpnService : VpnService() {
             }
             ACTION_START -> {
                 title = text("title", title)
-                val core = intent.getStringExtra(EXTRA_CORE) ?: "mihomo"
+                val core = CORE // EXTRA_CORE (old "singbox" values) is ignored
                 goForeground(text("connecting", "Connecting…"))
                 Thread({ startCore(core, false) }, "neon-start").start()
             }
@@ -106,20 +108,18 @@ class NeonVpnService : VpnService() {
     private fun text(key: String, def: String): String =
         getSharedPreferences("neon_native", MODE_PRIVATE).getString("text_$key", null) ?: def
 
-    /** v2.1.0: Mihomo is the default core. A sing-box "last_core" saved by v2.0.0 is switched once
-     *  to mihomo (if a mihomo config exists) so always-on restarts use the core that works. */
+    /** Always-on restarts: sing-box was removed in v2.3.1+10, so a "last_core" of "singbox" saved by an
+     *  older version maps to mihomo; its leftover config dir is deleted. */
     private fun lastCoreWithMigration(): String {
         val prefs = getSharedPreferences("neon_native", MODE_PRIVATE)
-        if (!prefs.getBoolean("core_default_v21", false)) {
-            val e = prefs.edit().putBoolean("core_default_v21", true)
-            if (prefs.getString("last_core", null) != "mihomo" && configFile(this, "mihomo").exists()) {
-                e.putString("last_core", "mihomo")
-            }
-            e.apply()
+        if (prefs.getString("last_core", null) != CORE) {
+            prefs.edit().putString("last_core", CORE).putBoolean("core_default_v21", true).apply()
         }
-        val c = prefs.getString("last_core", null)
-        return if (c == "singbox" && configFile(this, "singbox").exists()) "singbox"
-        else if (configFile(this, "mihomo").exists()) "mihomo" else c ?: "mihomo"
+        try {
+            File(filesDir, "singbox").deleteRecursively()
+        } catch (_: Exception) {
+        }
+        return CORE
     }
 
     private fun goForeground(text: String) {
@@ -183,22 +183,18 @@ class NeonVpnService : VpnService() {
         error = ""
         coreName = core
         getSharedPreferences("neon_native", MODE_PRIVATE).edit().putString("last_core", core).apply()
-        val cfg = configFile(this, core)
+        val cfg = configFile(this)
         if (!cfg.exists()) {
             fail("No configuration yet - open the app once")
             return
         }
-        val exe = binary(if (core == "mihomo") "libmihomo.so" else "libsingbox.so")
+        val exe = binary("libmihomo.so")
         if (!exe.isFile) {
             fail("Core binary missing: ${exe.name}")
             return
         }
         val workDir = cfg.parentFile!!
-        val cmd = if (core == "mihomo") {
-            listOf(exe.absolutePath, "-d", workDir.absolutePath, "-f", cfg.absolutePath)
-        } else {
-            listOf(exe.absolutePath, "run", "-c", cfg.absolutePath, "-D", workDir.absolutePath, "--disable-color")
-        }
+        val cmd = listOf(exe.absolutePath, "-d", workDir.absolutePath, "-f", cfg.absolutePath)
         try {
             val pb = ProcessBuilder(cmd).directory(workDir).redirectErrorStream(true)
             pb.environment()["HOME"] = workDir.absolutePath
@@ -348,15 +344,10 @@ class NeonVpnService : VpnService() {
             "--tunmtu", "1500",
             "--sock-path", sock.absolutePath,
             "--loglevel", "warning")
-        // UDP (incl. all DNS from the phone):
-        //  * --enable-udprelay (shadowsocks-android style) sends SOCKS5-UDP datagrams straight to
-        //    UDP 127.0.0.1:10808 without a UDP ASSOCIATE. mihomo's mixed inbound listens for UDP
-        //    on that port, so this is what v2.0.0 used and it works with mihomo on the phone.
-        //  * sing-box's mixed inbound only relays UDP on the per-association port returned by
-        //    UDP ASSOCIATE - with --enable-udprelay every UDP packet (all DNS!) was dropped, which
-        //    is why sing-box "connected" but nothing loaded in v2.0.0. For sing-box use the
-        //    standard SOCKS5 UDP ASSOCIATE client (--socks5-udp) instead.
-        if (coreName == "singbox") cmd.add("--socks5-udp") else cmd.add("--enable-udprelay")
+        // UDP (incl. all DNS from the phone): --enable-udprelay (shadowsocks-android style) sends
+        // SOCKS5-UDP datagrams straight to UDP 127.0.0.1:10808 without a UDP ASSOCIATE; mihomo's mixed
+        // inbound listens for UDP on that port (the path proven on the phone since v2.0.0).
+        cmd.add("--enable-udprelay")
         if (v6) {
             cmd.add("--netif-ip6addr"); cmd.add(TUN_V6_PEER)
         }

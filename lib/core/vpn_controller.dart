@@ -7,43 +7,30 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../l10n/strings.dart';
+import 'about.dart';
 import 'configs.dart';
 import 'links.dart';
 import 'net.dart';
 import 'subscription.dart';
 
+export 'about.dart' show kMihomoVersion, kCoreLabel;
+
 enum VpnPhase { disconnected, connecting, connected, disconnecting }
-
-const String kSingboxVersion = '1.14.7';
-const String kMihomoVersion = '1.19.34';
-
-String coreLabel(CoreKind c) => c == CoreKind.singbox ? 'sing-box' : 'Mihomo';
-String coreVersion(CoreKind c) => c == CoreKind.singbox ? kSingboxVersion : kMihomoVersion;
 
 /// How often the ping chip is re-measured while connected.
 const Duration kPingInterval = Duration(seconds: 10);
 
-/// Default core since v2.1.0 (sing-box stays selectable in settings).
-const CoreKind kDefaultCore = CoreKind.mihomo;
-
-/// prefs keys
+/// prefs keys (v2.0-2.3 stored the chosen core; 'singbox' may still be saved there)
 const String kPrefCore = 'core';
 const String kPrefCoreMigrated = 'core_default_v21';
 
-/// Reads the saved core and applies the one-time v2.1.0 migration: v2.0.0 defaulted to (and may
-/// have saved) sing-box, which did not work on the user's phone, so any pre-2.1 value becomes
-/// Mihomo once. A sing-box choice made after the upgrade is kept.
-Future<CoreKind> loadCoreWithMigration(SharedPreferences p) async {
-  if (p.getBool(kPrefCoreMigrated) != true) {
-    await p.setString(kPrefCore, 'mihomo');
-    await p.setBool(kPrefCoreMigrated, true);
-    return CoreKind.mihomo;
-  }
-  return switch (p.getString(kPrefCore)) {
-    'singbox' => CoreKind.singbox,
-    'mihomo' => CoreKind.mihomo,
-    _ => kDefaultCore,
-  };
+/// Old saved core choices ('singbox' or anything else) are rewritten to 'mihomo' - the only core.
+/// Never throws: a broken prefs value just gets overwritten.
+Future<void> migrateCorePref(SharedPreferences p) async {
+  try {
+    if (p.get(kPrefCore) != 'mihomo') await p.setString(kPrefCore, 'mihomo');
+    if (p.getBool(kPrefCoreMigrated) != true) await p.setBool(kPrefCoreMigrated, true);
+  } catch (_) {}
 }
 
 /// Live traffic of the current session.
@@ -91,6 +78,10 @@ class TrafficMeter {
   }
 }
 
+/// A delay-test round stops waiting [kEarlyGrace] after this many servers passed.
+const int kEarlyGood = 6;
+const Duration kEarlyGrace = Duration(milliseconds: 700);
+
 /// Sorts delay-test results fastest first, dropping failures.
 List<String> rankByDelay(Map<String, int?> delays) {
   final ok = delays.entries.where((e) => e.value != null && e.value! > 0).toList()
@@ -118,6 +109,14 @@ class VpnController extends ChangeNotifier {
   /// / not measured yet (the UI shows "—").
   int? ping;
 
+  /// Connect candidates per attempt (see [pickCandidates]).
+  int maxCandidates = kMaxCandidates;
+  final Random _rng = Random();
+
+  /// DoH resolver for server names (tests replace it; null = [dohResolve]).
+  @visibleForTesting
+  Future<List<String>> Function(String host)? hostResolver;
+
   /// Clash API port (tests point it at a fake server).
   @visibleForTesting
   int apiPort = kApiPort;
@@ -125,7 +124,7 @@ class VpnController extends ChangeNotifier {
   Timer? _pingTimer;
   bool _pingBusy = false;
 
-  /// Servers of the current session (selected method, filtered for the running core); tag nX ==
+  /// Servers of the current session (selected method, buildable for mihomo); tag nX ==
   /// _session[X].
   List<Node> _session = const [];
 
@@ -133,7 +132,6 @@ class VpnController extends ChangeNotifier {
   Msg detail = Msg.none; // small line under the status ("Finding the fastest server…", errors)
   String detailArg = '';
   IpInfo? ip;
-  CoreKind core = kDefaultCore;
   bool refreshing = false;
   TrafficStats traffic = TrafficStats.zero;
   final TrafficMeter _meter = TrafficMeter();
@@ -152,7 +150,7 @@ class VpnController extends ChangeNotifier {
 
   Future<void> init() async {
     final p = await SharedPreferences.getInstance();
-    core = await loadCoreWithMigration(p);
+    await migrateCorePref(p);
     final m = p.getInt(kPrefMethod) ?? kDefaultMethod;
     method = (m >= 0 && m < subs.length) ? m : kDefaultMethod;
     await Future.wait([for (final s in subs) s.loadCached()]);
@@ -161,7 +159,6 @@ class VpnController extends ChangeNotifier {
     final secret = p.getString('api_secret');
     if (st['state'] == 'connected' && secret != null) {
       _api = ClashApi(secret, port: apiPort);
-      core = st['core'] == 'mihomo' ? CoreKind.mihomo : CoreKind.singbox;
       phase = VpnPhase.connected;
       _startPolling();
       _startWatchdog();
@@ -219,18 +216,6 @@ class VpnController extends ChangeNotifier {
     }
   }
 
-  Future<void> setCore(CoreKind c) async {
-    if (c == core) return;
-    core = c;
-    final p = await SharedPreferences.getInstance();
-    await p.setString(kPrefCore, c == CoreKind.mihomo ? 'mihomo' : 'singbox');
-    notifyListeners();
-    if (phase == VpnPhase.connected) {
-      await disconnect();
-      await connect();
-    }
-  }
-
   Future<void> toggle() async {
     if (phase == VpnPhase.disconnected) {
       await connect();
@@ -263,13 +248,12 @@ class VpnController extends ChangeNotifier {
 
   /// Test/preview hook: put the controller into a given UI state without touching the platform.
   @visibleForTesting
-  void debugSetState({VpnPhase? phase, IpInfo? ip, TrafficStats? traffic, CoreKind? core, int? ping, bool clearPing = false}) {
+  void debugSetState({VpnPhase? phase, IpInfo? ip, TrafficStats? traffic, int? ping, bool clearPing = false}) {
     if (clearPing) this.ping = null;
     if (ping != null) this.ping = ping;
     if (phase != null) this.phase = phase;
     if (ip != null) this.ip = ip;
     if (traffic != null) this.traffic = traffic;
-    if (core != null) this.core = core;
     notifyListeners();
   }
 
@@ -304,15 +288,6 @@ class VpnController extends ChangeNotifier {
       return await _ch.invokeMethod<bool>('openUrl', {'url': url}) ?? false;
     } catch (_) {
       return false;
-    }
-  }
-
-  Future<List<String>> _systemDns() async {
-    try {
-      final l = await _ch.invokeListMethod<String>('systemDns');
-      return l ?? const [];
-    } catch (_) {
-      return const [];
     }
   }
 
@@ -351,7 +326,8 @@ class VpnController extends ChangeNotifier {
       final f = inflight ?? sub.refresh();
       await f.timeout(Duration(seconds: sub.nodes.isEmpty ? 40 : 6), onTimeout: () => false);
     }
-    final nodes = nodesForCore(core, sub.nodes);
+    // Big public lists: never start/test hundreds - a de-duplicated, protocol-mixed sample.
+    final nodes = pickCandidates(sub.nodes, max: maxCandidates, rng: _rng);
     _session = nodes;
     if (nodes.isEmpty) {
       _set(VpnPhase.disconnected, Msg.noServers);
@@ -363,16 +339,17 @@ class VpnController extends ChangeNotifier {
     final p = await SharedPreferences.getInstance();
     await p.setString('api_secret', secret);
     _api = ClashApi(secret, port: apiPort);
-    final coreName = core == CoreKind.mihomo ? 'mihomo' : 'singbox';
-    final sysDns = core == CoreKind.singbox ? await _systemDns() : const <String>[];
-    await _ch.invokeMethod(
-        'writeConfig', {'core': coreName, 'config': buildConfig(core, nodes, secret: secret, systemDns: sysDns)});
-    _detail(Msg.startingCore, coreLabel(core));
-    await _ch.invokeMethod('start', {'core': coreName});
+    // Server names resolved over DoH (by IP), so a poisoned phone DNS can't break every server.
+    final hosts = await preResolve(serverDomains(nodes), resolve: hostResolver);
+    if (_cancelled) return;
+    await _ch.invokeMethod('writeConfig',
+        {'core': 'mihomo', 'config': buildConfig(nodes, secret: secret, hosts: hosts)});
+    _detail(Msg.startingCore, kCoreLabel);
+    await _ch.invokeMethod('start', {'core': 'mihomo'});
 
     if (!await _waitNative({'core'}, const Duration(seconds: 20))) return;
     if (!await _waitApi()) {
-      await _abort(Msg.apiNoResponse, coreLabel(core));
+      await _abort(Msg.apiNoResponse, kCoreLabel);
       return;
     }
     if (_cancelled) return;
@@ -380,8 +357,8 @@ class VpnController extends ChangeNotifier {
     // Delay-test every server through the core, fastest first.
     _detail(Msg.findingFastest);
     final tags = [for (var i = 0; i < nodes.length; i++) nodeTag(i)];
-    var (ranking, delays) = await _testAll(tags, 5000);
-    if (ranking.isEmpty && !_cancelled) (ranking, delays) = await _testAll(tags, 9000);
+    var (ranking, delays) = await _testAll(tags, 4000);
+    if (ranking.isEmpty && !_cancelled) (ranking, delays) = await _testAll(tags, 8000);
     if (_cancelled) return;
     if (ranking.isEmpty) {
       await _abort(Msg.noServerReachable);
@@ -420,10 +397,31 @@ class VpnController extends ChangeNotifier {
     _startPing();
   }
 
+  /// Delay-tests [tags] in parallel. Returns when all answered/timed out, or - so a big list
+  /// doesn't keep Connect waiting for its slowest servers - [kEarlyGrace] after [kEarlyGood]
+  /// servers have passed (the ones still pending count as failed for this round).
   Future<(List<String>, Map<String, int?>)> _testAll(List<String> tags, int timeoutMs) async {
-    final res = await Future.wait(tags.map((t) => _api!.delay(t, timeoutMs: timeoutMs)));
-    final m = {for (var i = 0; i < tags.length; i++) tags[i]: res[i]};
-    return (rankByDelay(m), m);
+    final m = <String, int?>{for (final t in tags) t: null};
+    final done = Completer<void>();
+    var left = tags.length, good = 0;
+    Timer? grace;
+    void finish() {
+      if (!done.isCompleted) done.complete();
+    }
+
+    if (tags.isEmpty) finish();
+    for (final t in tags) {
+      unawaited(_api!.delay(t, timeoutMs: timeoutMs).catchError((_) => null).then((d) {
+        if (done.isCompleted) return;
+        m[t] = d;
+        if (d != null && d > 0 && ++good == kEarlyGood) grace = Timer(kEarlyGrace, finish);
+        if (--left == 0) finish();
+      }));
+    }
+    await done.future;
+    grace?.cancel();
+    final snap = Map<String, int?>.of(m);
+    return (rankByDelay(snap), snap);
   }
 
   /// Connection ping chip: latency of the server in use, every [kPingInterval] while connected.
@@ -534,7 +532,7 @@ class VpnController extends ChangeNotifier {
       }
       if (++_watchFails < 2) return;
       _watchFails = 0;
-      final n = _session.isNotEmpty ? _session.length : nodesForCore(core, sub.nodes).length;
+      final n = _session.isNotEmpty ? _session.length : min(maxCandidates, nodesForCore(sub.nodes).length);
       final tags = [for (var i = 0; i < n; i++) nodeTag(i)];
       final (ranking, delays) = await _testAll(tags, 6000);
       if (ranking.isNotEmpty && phase == VpnPhase.connected) {
@@ -555,7 +553,7 @@ class VpnController extends ChangeNotifier {
   }
 
   /// Live up/down counters, once a second while connected. Source: the core's Clash API
-  /// (`/connections` totals - same on sing-box and mihomo); if that is unavailable, the native
+  /// (`/connections` totals); if that is unavailable, the native
   /// TrafficStats counters of the app uid (the core processes run under it).
   void _startTraffic() {
     _trafficTimer?.cancel();

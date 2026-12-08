@@ -245,6 +245,13 @@ class AboutSheet extends StatelessWidget {
                     style: const TextStyle(fontSize: 12, color: kViolet, fontWeight: FontWeight.w700),
                   ),
                 ),
+                const SizedBox(height: 4),
+                Text(
+                  '$kCoreLabel v$kMihomoVersion',
+                  key: const Key('about-core'),
+                  textDirection: TextDirection.ltr,
+                  style: const TextStyle(fontSize: 11.5, color: kInkSoft, fontWeight: FontWeight.w500),
+                ),
                 const SizedBox(height: 10),
                 Text(
                   s.t('aboutDesc'),

@@ -7,6 +7,33 @@ copied unchanged from `/workspace/work/neonvpn/android/`) so it installs as an u
 Output: `NeonVPN-v2.2.0-arm64.apk` (+ `.sha256`). v2.0.0 / v2.1.0 APKs kept alongside; v2.0.0 sources backed up in
 `/workspace/work/neonvpn2-v2.0.0-src/`.
 
+## v2.3.1+10 (2026-12-08) — Mihomo only, always the latest stable Mihomo — versionName 2.3.1 / versionCode 10
+* **sing-box removed** (user decision 2026-12-08 11:27): libsingbox.so deleted (kept outside the project in
+  /workspace/work/nvpn_removed_singbox/), all sing-box config code (buildSingbox, singboxOutbound,
+  singboxWireguardEndpoint, pickLocalDns, systemDns channel), the core picker in settings, sing-box Kotlin paths
+  (`--socks5-udp`, `run -c`, singbox/config.json), keepDebugSymbols entry. `CoreKind` enum is gone:
+  `nodesForCore(nodes)`, `pickCandidates(nodes, …)`, `coreFingerprint(node)` (randomized → random),
+  `buildConfig(nodes, secret:, hosts:)`. Saved prefs `core=singbox` (Dart) / `last_core=singbox` (native) are
+  rewritten to mihomo (`migrateCorePref`, never throws); the old singbox/ config dir is deleted on autostart.
+  Strings: aboutDesc fa «کلاینت سبک و ساده‌ی VPN با هسته‌ی میهومو» / en "A simple VPN client with the Mihomo core";
+  'recommended'/'switchReconnects' removed. No node types lost: everything sing-box ran also runs on mihomo, and
+  VLESS-xhttp (mihomo-only) is no longer filtered out.
+* **Mihomo = latest stable**: v1.19.34 (2026-11-11) is still the newest non-prerelease release on 2026-12-08, so
+  the bundled binary is unchanged; it is byte-identical to `gunzip mihomo-android-arm64-v8-v1.19.34.gz` whose sha256
+  48a71fc6…59b5 matches the digest GitHub publishes for the asset (Mihomo has no separate checksums file).
+  `libmihomo.so` is no longer committed: `.github/workflows/build.yml` resolves the newest stable tag via the GitHub
+  API (draft/prerelease/non-semver like Prerelease-Alpha excluded), downloads android-arm64 + linux-amd64 assets,
+  verifies both against the published digests (fails the build otherwise, no fallback), strips only if needed,
+  runs `mihomo -v`, the test suite with MIHOMO_BIN (=`mihomo -t` on generated configs) and `mihomo -t` on
+  test/fixtures_all.txt, builds with `--dart-define=MIHOMO_VERSION=x.y.z` (shown in Settings + About:
+  `kMihomoVersion` in lib/core/about.dart, default 1.19.34), and checks the APK only holds libmihomo, libtun2socks,
+  libflutter, libapp, libdatastore_shared_counter (arm64-v8a only). cores/ now holds README.md, SHA256SUMS
+  (reference libmihomo 1.19.34 + libtun2socks) and MIHOMO_VERSION.
+* Robustness fixes kept (DoH pre-resolve → mihomo hosts, fingerprint mapping, per-node skip, 64-node cap, parallel
+  tests, mirrors, cache cleanup). tool/gen_configs.dart writes only mihomo.yaml now.
+* Size estimate: previous 97.9 MB APK had libsingbox 25.7 MB + unstripped libflutter 43.2 MB compressed; now
+  libmihomo 21.7 + libflutter ~5–6 + libapp 2.3 + rest ~5 ⇒ **~34–36 MB**.
+
 ## v2.3.0 changes (2026-12-08) — versionName 2.3.0 / versionCode 7 — NOT built, NOT pushed
 **Build policy changed:** do NOT build APKs locally any more (user rule) – GitHub Actions only.
 `.github/workflows/build.yml` is prepared (NeonDL workflow adapted: secrets NEONVPN_KEYSTORE_BASE64 /
@@ -133,8 +160,8 @@ Note: pubspec.lock now resolves material_ui 1.11.1 (Flutter 3.50.1 in android-ca
 
 Both core binaries are PIE, linked only against `libc.so/libdl.so/liblog.so` and use only API-24-era libc symbols
 (checked with `readelf`). The raw downloads are kept in `dl/` (incl. linux-arm64 builds used for config checks).
-To update a core: replace the `.so` in `android/app/src/main/jniLibs/arm64-v8a/` and bump `kSingboxVersion` /
-`kMihomoVersion` in `lib/core/vpn_controller.dart`.
+Since 2.3.1+10 the Mihomo core is fetched by CI (latest stable, see above); locally put the official
+android-arm64 build at `android/app/src/main/jniLibs/arm64-v8a/libmihomo.so` (cores/README.md).
 
 ## Architecture
 ```
@@ -198,7 +225,7 @@ PREVIEW_OUT=$PWD flutter test test/preview_test.dart   # -> preview_home.png, pr
 ```
 (`bg.sh` = detached runner, exit code → `<log>.rc`.) All host workarounds from `neonvpn/BUILD_NOTES.md` apply
 (aarch64 aapt2 override, qemu gen_snapshot, no NDK, libflutter strip, `shared_preferences_android` 2.4.28 pin).
-`keepDebugSymbols "**/*.so"` keeps AGP from touching the (already stripped) core binaries.
+`keepDebugSymbols` lists only libmihomo/libsingbox/libtun2socks (already stripped, must stay byte-identical); since 2.3.1+9 everything else (libflutter.so) is stripped by AGP with ndkVersion 28.2.13676358 (CI installs it). The old `"**/*.so"` pattern is what left libflutter.so unstripped (170 MB) in 2.3.0/2.3.1+8.
 
 Config check against real binaries (linux-arm64 builds of the same releases):
 `dart run tool/gen_configs.dart test/fixtures_all.txt /tmp/cfg && dl/sing-box-1.14.7-linux-arm64/sing-box check -c /tmp/cfg/singbox.json && dl/mihomo-linux-arm64-v1.19.34 -d /tmp/mh -t -f /tmp/cfg/mihomo.yaml`
@@ -264,3 +291,42 @@ Config check against real binaries (linux-arm64 builds of the same releases):
 
 ## v2.3.1 (2026-12-08, local only — not built/pushed)
 - Root cause Method 2: sing-box rejected the whole config on `fp=unsafe` ("unknown uTLS fingerprint"); Mihomo config was valid, so on Mihomo the empty list came from the download on the phone. Fixes: fingerprint normalisation per core, per-core buildability filter, stricter per-line validation, subscription fetch fallbacks (alt UAs, DoH + connect-by-IP keeping SNI), longer first-list wait. New test/v231_test.dart (+ gitignored test/local_fixtures/method2_sub.txt). analyze clean, 72 pass / 1 skip. Method 2: 34 parsed, sing-box 31, mihomo 34.
+
+## v2.3.1 additions (2026-12-08, user-approved) — Method 4 + method card
+- **Method 4 «روش چهارم» / "Method 4"** (index 3, `kMethodCount = 4`): two public lists (hysteria2 + wireguard from a
+  GitHub collector) merged into one method. `methodSources(m)` → per list the mirror URLs in order (raw.githubusercontent
+  first, jsDelivr CDN second), XOR-obfuscated in `_encMulti` like the others (never in plain text, never rendered).
+  `SubscriptionStore.refresh` fetches the lists in parallel (each: mirrors in order, each mirror with the existing
+  UA / DoH fallbacks via `_download`), merges the bodies with `mergeSubBodies` (base64 decoded, line dedupe; node dedupe
+  in `parseSubscription`), a failed list is left out, cache `sub_body_m3`. Refreshed on open/resume like the others.
+- Real lists (local only, test/local_fixtures/m4_*.txt, gitignored): 44 lines → 19 nodes (14 hy2, 5 wireguard; the rest are
+  same-server duplicates), sing-box 19, mihomo 19; both configs pass `sing-box check` 1.14.7 and `mihomo -t` 1.19.34.
+- **Method card**: the four buttons sit in one `PremiumGlassCard` (glass.dart: frosted blur 22, translucent fill, gradient
+  rim, top highlight, soft shadow, accent = selected method's colour); buttons = icon over label, Liquid Glass + selection
+  rim. Row follows text direction (RTL: Direct right-most). Home column is now a scroll-if-needed layout
+  (LayoutBuilder + SingleChildScrollView + IntrinsicHeight) and the globe uses 0.22 × height below 700 dp, so 360×640 fits
+  in fa and en, connected and idle. Preview previews-v2.3.1/preview_home.png.
+- Tests: new test/v231_m4_test.dart; total 79 passed, 1 skipped (preview).
+
+## v2.3.1+9 lists update (2026-12-08 ~11:10 +0330, local only — not built/pushed)
+- Method 2 → 4n0nymou3/multi-proxy-config-fetcher configs/proxy_configs.txt; Method 4 → patterniha/Free-Configs configs.txt.
+  Each: raw.githubusercontent first, jsDelivr `/gh/<owner>/<repo>@main/<path>` second. All four methods now in one
+  XOR table `_encSources` (method → lists → mirrors). Old cdn.mechanicfkkhk.shop and both 10ium lists removed.
+  Replaced methods cache under new keys `sub_body_m1_l2` / `sub_body_m3_l2`; old `sub_body_m1/_m3` removed on load.
+- Connect: `pickCandidates` (configs.dart) = buildable for the core → de-dupe per backend → protocols round-robin →
+  light shuffle → cap `kMaxCandidates = 64`. Delay tests in parallel, 4 s (retry 8 s only if none passed), stop
+  waiting 0.7 s after 6 servers passed. Parse cap `kMaxNodesPerMethod` 120 → 600.
+- Server names of the candidates are pre-resolved over DoH by IP (`preResolve`, ≤4 s total, private/poisoned answers
+  like 10.10.34.x dropped) and put into mihomo `hosts` (+ dns.use-hosts) / a sing-box `hosts` DNS server used via
+  per-outbound `domain_resolver: pre`. SNI/Host unchanged; unresolved names fall back to the old system resolver.
+- Parser: loopback/private/CGNAT/link-local servers dropped (`isLocalAddress`; e.g. 40 "SNI spoofing" 127.0.0.1
+  entries in Method 4); Node.key now includes SNI + Host (different workers behind one CDN IP were merged before);
+  Xray fp names `hellochrome_120` → chrome.
+- Counts (2026-12-08 lists): M2 parsed 446 (vless 90, ss 137, hy2 86, trojan 3, vmess 130), sing-box 433, mihomo 446,
+  candidates 64/64. M4 parsed 46 vless, sing-box 42 (4 xhttp), mihomo 46, candidates 42/46. Full lists and
+  candidate sets pass sing-box 1.14.7 check + mihomo 1.19.34 -t. Sandbox mihomo delay test: M2 42/64, M4 19/46.
+- Compressed cores: NOT done (not feasible). Cores run with ProcessBuilder from nativeLibraryDir; targetSdk 36. Since
+  Android 10, apps targeting ≥29 can't execve files in their writable data dir (SELinux denies execute on app_data_file),
+  so cores unpacked to filesDir would fail on Android 10–15. Kept as jniLibs (extractNativeLibs). APK estimate with the
+  strip fix ≈ 60 MB; ~45 MB would need dropping one core / per-core APK splits.
+- Tests: new test/v231_lists_test.dart; analyze clean; 91 passed / 1 skipped.

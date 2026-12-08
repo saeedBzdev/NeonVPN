@@ -8,190 +8,43 @@ import 'links.dart';
 import 'net.dart';
 
 /// Connection methods (the four glass buttons under the Connect button).
-/// 0 = "Direct" (the original built-in subscription), 1 = Method 2, 2 = Method 3, 3 = Method 4
-/// (two public lists - hysteria2 + wireguard - merged into one method, each with a CDN mirror).
+/// 0 = "Direct" (the original built-in subscription), 1 = Method 2 (a big public mixed list:
+/// vless/vmess/ss/hy2/trojan), 2 = Method 3, 3 = Method 4 (a public tested vless list). The two
+/// public lists come from GitHub raw first, the jsDelivr CDN mirror second.
 const int kMethodCount = 4;
 const int kDefaultMethod = 0;
 const String kPrefMethod = 'conn_method';
 
-/// Upper bound of servers kept per method (big public lists are trimmed so that delay tests and
-/// the url-test group stay light on the phone).
-const int kMaxNodesPerMethod = 120;
+/// Upper bound of servers kept (parsed) per method. Connect never tests all of them: it picks at
+/// most [kMaxCandidates] per core with [pickCandidates].
+const int kMaxNodesPerMethod = 600;
 
 const String _k = 'N30n-vpn#glass';
-const List<List<int>> _enc = [
-  [
-    38,
-    71,
-    68,
-    30,
-    94,
-    76,
-    95,
-    65,
-    79,
-    6,
-    2,
-    21,
-    22,
-    1,
-    32,
-    29,
-    84,
-    15,
-    95,
-    29,
-    0,
-    22,
-    13,
-    16,
-    3,
-    19,
-    24,
-    22,
-    60,
-    64,
-    30,
-    10,
-    72,
-    0,
-    95,
-    29,
-    86,
-    5,
-  ],
-  [
-    38,
-    71,
-    68,
-    30,
-    94,
-    76,
-    95,
-    65,
-    64,
-    3,
-    2,
-    79,
-    30,
-    22,
-    45,
-    91,
-    81,
-    0,
-    68,
-    21,
-    22,
-    5,
-    72,
-    15,
-    7,
-    79,
-    0,
-    27,
-    33,
-    67,
-    10,
-    86,
-    25,
-    66,
-    67,
-    65,
-    80,
-    72,
-    93,
-    83,
-    56,
-    39,
-    20,
-    116,
-    123,
-    92,
-    26,
-    64,
-    10,
-    40,
-    69,
-    17,
-    7,
-    57,
-  ],
-  [
-    38,
-    71,
-    68,
-    30,
-    94,
-    76,
-    95,
-    65,
-    75,
-    18,
-    14,
-    79,
-    30,
-    28,
-    61,
-    29,
-    66,
-    27,
-    2,
-    23,
-    27,
-    11,
-    79,
-    11,
-    13,
-    5,
-    22,
-    25,
-    47,
-    69,
-    69,
-    65,
-    79,
-    3,
-    30,
-    5,
-    70,
-    21,
-    67,
-    76,
-    92,
-    1,
-    47,
-    68,
-    31,
-    3,
-    76,
-    31,
-    30,
-    65,
-    97,
-    43,
-    59,
-    45,
-    44,
-    62,
-    7,
-    107,
-    30,
-    26,
-    85,
-    2,
-  ],
-];
-
-const List<List<List<List<int>>>> _encMulti = [
-  // method 3 ("روش چهارم"): two lists merged, each with a mirror
+const List<List<List<List<int>>>> _encSources = [
+  // method 0 (Direct): lists merged into the method, each with its mirrors in order
   [
     [
-      [38, 71, 68, 30, 94, 76, 95, 65, 81, 6, 27, 79, 20, 26, 58, 91, 69, 12, 88, 5, 21, 28, 64, 8, 2, 21, 22, 29, 58, 29, 83, 1, 64, 89, 65, 94, 74, 18, 1, 78, 37, 3, 32, 112, 92, 15, 94, 30, 54, 15, 96, 8, 0, 13, 22, 16, 58, 92, 66, 65, 64, 23, 25, 0, 12, 20, 25, 3, 92, 18, 34, 95, 31, 6, 84, 5, 4, 11, 81, 14, 13, 83, 93, 7, 54, 71],
-      [38, 71, 68, 30, 94, 76, 95, 65, 64, 3, 2, 79, 25, 0, 42, 86, 92, 7, 91, 4, 94, 0, 70, 19, 67, 6, 27, 92, 127, 3, 89, 27, 64, 89, 38, 30, 77, 36, 0, 0, 0, 27, 8, 82, 115, 1, 65, 26, 21, 13, 87, 8, 30, 33, 30, 18, 39, 93, 31, 29, 88, 20, 95, 15, 79, 11, 67, 9, 10, 0, 58, 86, 66, 7, 76, 68, 94, 26, 91, 19],
+      [38,  71,  68,  30,  94,  76,  95,  65,  79,  6,  2,  21,  22,  1,  32,  29,  84,  15,  95,  29,  0,  22,  13,  16,  3,  19,  24,  22,  60,  64,  30,  10,  72,  0,  95,  29,  86,  5],
     ],
+  ],
+  // method 1 (Method 2): lists merged into the method, each with its mirrors in order
+  [
     [
-      [38, 71, 68, 30, 94, 76, 95, 65, 81, 6, 27, 79, 20, 26, 58, 91, 69, 12, 88, 5, 21, 28, 64, 8, 2, 21, 22, 29, 58, 29, 83, 1, 64, 89, 65, 94, 74, 18, 1, 78, 37, 3, 32, 112, 92, 15, 94, 30, 54, 15, 96, 8, 0, 13, 22, 16, 58, 92, 66, 65, 64, 23, 25, 0, 12, 20, 25, 3, 92, 18, 34, 95, 31, 25, 68, 4, 21, 9, 86, 6, 30, 5, 93, 7, 54, 71],
-      [38, 71, 68, 30, 94, 76, 95, 65, 64, 3, 2, 79, 25, 0, 42, 86, 92, 7, 91, 4, 94, 0, 70, 19, 67, 6, 27, 92, 127, 3, 89, 27, 64, 89, 38, 30, 77, 36, 0, 0, 0, 27, 8, 82, 115, 1, 65, 26, 21, 13, 87, 8, 30, 33, 30, 18, 39, 93, 31, 29, 88, 20, 95, 15, 79, 11, 67, 22, 26, 1, 43, 84, 69, 15, 95, 18, 94, 26, 91, 19],
+      [38,  71,  68,  30,  94,  76,  95,  65,  81,  6,  27,  79,  20,  26,  58,  91,  69,  12,  88,  5,  21,  28,  64,  8,  2,  21,  22,  29,  58,  29,  83,  1,  64,  89,  68,  0,  19,  9,  21,  12,  28,  6,  125,  28,  93,  27,  65,  2,  25,  67,  83,  21,  3,  25,  10,  94,  45,  92,  94,  8,  68,  17,  93,  8,  70,  19,  15,  9,  22,  1,  97,  65,  85,  8,  94,  89,  24,  11,  66,  3,  31,  78,  30,  18,  39,  93,  31,  13,  66,  24,  22,  7,  68,  20,  67,  17,  1,  28,  54,  74,  111,  13,  66,  24,  22,  7,  68,  20,  66,  21,  11,  7],
+      [38,  71,  68,  30,  94,  76,  95,  65,  64,  3,  2,  79,  25,  0,  42,  86,  92,  7,  91,  4,  94,  0,  70,  19,  67,  6,  27,  92,  122,  93,  0,  0,  84,  27,  31,  27,  16,  72,  1,  20,  31,  7,  39,  30,  64,  28,  66,  14,  9,  67,  64,  8,  2,  7,  26,  20,  99,  85,  85,  26,  78,  30,  21,  28,  99,  10,  13,  8,  29,  92,  45,  92,  94,  8,  68,  17,  3,  65,  83,  21,  3,  25,  10,  44,  45,  92,  94,  8,  68,  17,  3,  64,  87,  31,  24],
+    ],
+  ],
+  // method 2 (Method 3): lists merged into the method, each with its mirrors in order
+  [
+    [
+      [38,  71,  68,  30,  94,  76,  95,  65,  75,  18,  14,  79,  30,  28,  61,  29,  66,  27,  2,  23,  27,  11,  79,  11,  13,  5,  22,  25,  47,  69,  69,  65,  79,  3,  30,  5,  70,  21,  67,  76,  92,  1,  47,  68,  31,  3,  76,  31,  30,  65,  97,  43,  59,  45,  44,  62,  7,  107,  30,  26,  85,  2],
+    ],
+  ],
+  // method 3 (Method 4): lists merged into the method, each with its mirrors in order
+  [
+    [
+      [38,  71,  68,  30,  94,  76,  95,  65,  81,  6,  27,  79,  20,  26,  58,  91,  69,  12,  88,  5,  21,  28,  64,  8,  2,  21,  22,  29,  58,  29,  83,  1,  64,  89,  0,  15,  87,  19,  9,  19,  29,  26,  38,  82,  31,  40,  95,  19,  21,  67,  96,  8,  2,  7,  26,  20,  61,  28,  66,  11,  75,  5,  95,  6,  70,  6,  8,  18,  92,  30,  47,  90,  94,  65,  78,  25,  30,  8,  74,  0,  31,  79,  7,  11,  58],
+      [38,  71,  68,  30,  94,  76,  95,  65,  64,  3,  2,  79,  25,  0,  42,  86,  92,  7,  91,  4,  94,  0,  70,  19,  67,  6,  27,  92,  62,  82,  68,  26,  72,  4,  30,  7,  75,  6,  67,  39,  1,  22,  43,  30,  115,  1,  67,  16,  25,  9,  80,  39,  1,  0,  26,  29,  97,  80,  95,  0,  75,  31,  23,  29,  13,  19,  20,  21],
     ],
   ],
 ];
@@ -206,9 +59,8 @@ String methodUrl(int method) => methodSources(method).first.first;
 /// Download sources of a method (internal use only - never render them): one entry per list that
 /// is merged into the method, each with its mirror URLs in the order they are tried.
 List<List<String>> methodSources(int method) {
-  if (method < _enc.length) return [[_reveal(_enc[method])]];
   return [
-    for (final src in _encMulti[method - _enc.length]) [for (final u in src) _reveal(u)],
+    for (final src in _encSources[method]) [for (final u in src) _reveal(u)],
   ];
 }
 
@@ -263,9 +115,13 @@ class SubscriptionStore {
 
   List<List<String>> get sources => _srcs ?? (_url != null ? [[_url]] : methodSources(method));
 
-  // Method 0 keeps the pre-2.3 keys, so the cached list survives the update.
-  String get _kBody => method == 0 ? 'sub_body' : 'sub_body_m$method';
-  String get _kTime => method == 0 ? 'sub_time_ms' : 'sub_time_ms_m$method';
+  // Method 0 keeps the pre-2.3 keys, so the cached list survives the update. Methods whose lists
+  // were replaced (2.3.1 code 9: Method 2 and Method 4) use new keys, so a cached copy of the old
+  // lists is never used again (the old keys are removed on load).
+  static const Set<int> _replacedLists = {1, 3};
+  String get _suffix => _replacedLists.contains(method) ? '_l2' : '';
+  String get _kBody => method == 0 ? 'sub_body' : 'sub_body_m$method$_suffix';
+  String get _kTime => method == 0 ? 'sub_time_ms' : 'sub_time_ms_m$method$_suffix';
 
   List<Node> nodes = const [];
   DateTime? updatedAt;
@@ -282,6 +138,10 @@ class SubscriptionStore {
 
   Future<void> loadCached() async {
     final p = await SharedPreferences.getInstance();
+    if (_suffix.isNotEmpty) {
+      await p.remove('sub_body_m$method');
+      await p.remove('sub_time_ms_m$method');
+    }
     final body = p.getString(_kBody);
     if (body != null) {
       try {

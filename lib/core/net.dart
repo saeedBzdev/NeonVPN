@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'configs.dart';
+import 'links.dart';
 
 const String kUserAgent = 'NeonVPN/2.3 (Android)';
 
@@ -112,7 +113,7 @@ Future<IpInfo?> lookupExitIp({bool viaProxy = true}) async {
   return null;
 }
 
-/// Clash-compatible REST API exposed by both sing-box (experimental.clash_api) and mihomo.
+/// Clash-compatible REST API exposed by mihomo (external-controller).
 class ClashApi {
   ClashApi(this.secret, {this.port = kApiPort});
   final String secret;
@@ -179,8 +180,8 @@ class ClashApi {
     }
   }
 
-  /// Session byte counters (upload, download) from `/connections`. Both sing-box's clash_api and
-  /// mihomo report `uploadTotal` / `downloadTotal` there (cumulative since the core started).
+  /// Session byte counters (upload, download) from `/connections`. Mihomo reports
+  /// `uploadTotal` / `downloadTotal` there (cumulative since the core started).
   /// Parsed with a regex so a long connection list is not fully decoded every second.
   Future<(int, int)?> totals() async {
     try {
@@ -206,4 +207,26 @@ class ClashApi {
   final down = RegExp(r'"downloadTotal"\s*:\s*(\d+)').firstMatch(body);
   if (up == null || down == null) return null;
   return (int.parse(up.group(1)!), int.parse(down.group(1)!));
+}
+
+/// Pre-resolves server [domains] over DoH (all in parallel, bounded by [overall]) so the core
+/// does not depend on the phone's DNS for them (it can be poisoned with private answers such as
+/// 10.10.34.x). Answers in local / private ranges are dropped; domains without a usable answer
+/// are left out (the core then resolves them itself, as before).
+Future<Map<String, List<String>>> preResolve(Iterable<String> domains,
+    {Future<List<String>> Function(String host)? resolve,
+    Duration overall = const Duration(seconds: 4)}) async {
+  final r = resolve ?? (String h) => dohResolve(h, timeout: const Duration(seconds: 3));
+  final out = <String, List<String>>{};
+  final list = domains.toSet().toList();
+  await Future.wait([
+    for (final d in list)
+      () async {
+        try {
+          final ips = (await r(d)).where((ip) => !isLocalAddress(ip)).take(4).toList();
+          if (ips.isNotEmpty) out[d] = ips;
+        } catch (_) {}
+      }(),
+  ]).timeout(overall, onTimeout: () => const []);
+  return Map.of(out);
 }

@@ -14,8 +14,6 @@ ss://MjAyMi1ibGFrZTMtY2hhY2hhMjAtcG9seTEzMDU6Q2cyRHc0T2hkQlpocWJlTzlaVEEzZy9Hay9
 ss://MjAyMi1ibGFrZTMtY2hhY2hhMjAtcG9seTEzMDU6Q2cyRHc0T2hkQlpocWJlTzlaVEEzZy9Hay9BdnNyWVpHaEFKZUduUUl4ND0@35.178.211.183:443#dup
 ''';
 
-Map<String, dynamic> sb(List<Node> n) => jsonDecode(buildSingbox(n, secret: 's')) as Map<String, dynamic>;
-
 void main() {
   group('subscription', () {
     test('plain list: 4 unique nodes, duplicate dropped', () {
@@ -71,9 +69,11 @@ void main() {
       expect(n.password, startsWith('6e0e018e'));
       expect(n.port, 31443);
       expect(n.insecure, isTrue);
-      final o = sb([n])['outbounds'][2] as Map;
+      final o = mihomoProxy(n, 'n0')!;
       expect(o['type'], 'hysteria2');
-      expect(o['tls'], {'enabled': true, 'server_name': '104.105.78.22', 'insecure': true, 'alpn': ['h3']});
+      expect(o['sni'], '104.105.78.22');
+      expect(o['skip-cert-verify'], isTrue);
+      expect(o['alpn'], ['h3']);
     });
     test('hy2 alias, sni, obfs, port hopping', () {
       final n = parseLink('hy2://user:pw@ex.com:443,20000-30000/?sni=a.com&obfs=salamander&obfs-password=ob#h')!;
@@ -81,9 +81,6 @@ void main() {
       expect(n.sni, 'a.com');
       expect(n.insecure, isFalse);
       expect(n.ports, '443,20000-30000');
-      final o = singboxOutbound(n, 'n0')!;
-      expect(o['server_ports'], ['443:443', '20000:30000']);
-      expect(o['obfs'], {'type': 'salamander', 'password': 'ob'});
       final m = mihomoProxy(n, 'n0')!;
       expect(m['ports'], '443,20000-30000');
       expect(m['obfs-password'], 'ob');
@@ -95,11 +92,8 @@ void main() {
     test('reality + vision', () {
       final n = parseLink(
           'vless://uuid-1@1.2.3.4:443?security=reality&sni=www.amazon.com&fp=chrome&pbk=PUBKEY&sid=ab12&type=tcp&flow=xtls-rprx-vision#r')!;
-      final o = singboxOutbound(n, 'n0')!;
-      expect(o['flow'], 'xtls-rprx-vision');
-      expect(o['tls']['reality'], {'enabled': true, 'public_key': 'PUBKEY', 'short_id': 'ab12'});
-      expect(o['tls']['utls'], {'enabled': true, 'fingerprint': 'chrome'});
       final m = mihomoProxy(n, 'n0')!;
+      expect(m['flow'], 'xtls-rprx-vision');
       expect(m['tls'], isTrue);
       expect(m['servername'], 'www.amazon.com');
       expect(m['reality-opts'], {'public-key': 'PUBKEY', 'short-id': 'ab12'});
@@ -108,22 +102,15 @@ void main() {
     test('ws + tls + early data', () {
       final n = parseLink('vless://u@h.com:443?security=tls&type=ws&host=cdn.com&path=%2Fws%3Fed%3D2048&sni=cdn.com#w')!;
       expect(n.path, '/ws');
-      final o = singboxOutbound(n, 'n0')!;
-      expect(o['transport'], {
-        'type': 'ws',
-        'path': '/ws',
-        'headers': {'Host': 'cdn.com'},
-        'max_early_data': 2048,
-        'early_data_header_name': 'Sec-WebSocket-Protocol',
-      });
-      expect(o.containsKey('flow'), isFalse);
       final m = mihomoProxy(n, 'n0')!;
+      expect(m.containsKey('flow'), isFalse);
       expect(m['network'], 'ws');
+      expect((m['ws-opts'] as Map)['path'], '/ws');
+      expect((m['ws-opts'] as Map)['headers'], {'Host': 'cdn.com'});
       expect((m['ws-opts'] as Map)['max-early-data'], 2048);
     });
     test('grpc', () {
       final n = parseLink('vless://u@h.com:443?security=tls&type=grpc&serviceName=gun&sni=h.com#g')!;
-      expect(singboxOutbound(n, 'n0')!['transport'], {'type': 'grpc', 'service_name': 'gun'});
       expect(mihomoProxy(n, 'n0')!['grpc-opts'], {'grpc-service-name': 'gun'});
     });
     test('kcp unsupported -> skipped (xhttp is parsed since 2.3.0, mihomo only)', () {
@@ -133,9 +120,8 @@ void main() {
     test('trojan defaults to tls, allowInsecure', () {
       final n = parseLink('trojan://p%40ss@t.com:443?allowInsecure=1#t')!;
       expect(n.password, 'p@ss');
-      final o = singboxOutbound(n, 'n0')!;
-      expect(o['tls'], {'enabled': true, 'server_name': 't.com', 'insecure': true});
       final m = mihomoProxy(n, 'n0')!;
+      expect(m['type'], 'trojan');
       expect(m['skip-cert-verify'], isTrue);
       expect(m.containsKey('tls'), isFalse);
     });
@@ -147,11 +133,9 @@ void main() {
       final n = parseLink('vmess://${base64.encode(utf8.encode(jsonEncode(j)))}')!;
       expect(n.proto, Proto.vmess);
       expect(n.port, 8443);
-      final o = singboxOutbound(n, 'n0')!;
-      expect(o['type'], 'vmess');
-      expect(o['security'], 'auto');
-      expect(o['transport']['path'], '/p');
       final m = mihomoProxy(n, 'n0')!;
+      expect(m['type'], 'vmess');
+      expect((m['ws-opts'] as Map)['path'], '/p');
       expect(m['cipher'], 'auto');
       expect(m['alterId'], 0);
       expect(m['tls'], isTrue);
@@ -160,16 +144,12 @@ void main() {
 
   group('configs', () {
     final nodes = parseSubscription(sampleSub);
-    test('sing-box: selector/urltest/inbound/clash api', () {
-      final c = sb(nodes);
-      final outs = (c['outbounds'] as List).cast<Map>();
-      expect(outs[0]['tag'], 'proxy');
-      expect(outs[0]['outbounds'], ['auto', 'n0', 'n1', 'n2', 'n3']);
-      expect(outs[1]['type'], 'urltest');
-      expect(outs.last['type'], 'direct');
-      expect(c['inbounds'][0], {'type': 'mixed', 'tag': 'mixed-in', 'listen': '127.0.0.1', 'listen_port': kMixedPort});
-      expect(c['experimental']['clash_api']['external_controller'], '127.0.0.1:$kApiPort');
-      expect(c['route']['final'], 'proxy');
+    test('mihomo: selector/url-test/mixed port/clash api', () {
+      final y = buildMihomo(nodes, secret: 's');
+      expect(y, contains('"external-controller": "127.0.0.1:$kApiPort"'));
+      expect(y, contains('"mixed-port": $kMixedPort'));
+      expect(y, contains('"proxies":\n      - "auto"\n      - "n0"\n      - "n1"\n      - "n2"\n      - "n3"\n'));
+      expect(y, isNot(contains('sing')));
     });
     test('mihomo yaml shape', () {
       final y = buildMihomo(nodes, secret: 'sec"ret');

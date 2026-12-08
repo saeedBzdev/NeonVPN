@@ -22,7 +22,7 @@ android/app/build/
 android/**/GeneratedPluginRegistrant.java
 .cxx/
 
-# Large cores are restored from cores/*.xz.part* by the workflow
+# Mihomo core: downloaded by the workflow (latest stable release, checksum-verified)
 android/app/src/main/jniLibs/arm64-v8a/libmihomo.so
 android/app/src/main/jniLibs/arm64-v8a/libsingbox.so
 
