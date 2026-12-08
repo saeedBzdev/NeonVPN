@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pre-Android-12 launch window: white with the launcher icon centred (matches the Flutter splash). -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/neon_bg" />
+    <item android:width="112dp" android:height="112dp" android:gravity="center"
+        android:drawable="@mipmap/ic_launcher" />
+</layer-list>

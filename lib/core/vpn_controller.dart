@@ -1,0 +1,623 @@
+// Connection state machine: subscription -> config -> core -> delay tests -> tunnel -> exit IP.
+import 'dart:async';
+import 'dart:math';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../l10n/strings.dart';
+import 'configs.dart';
+import 'links.dart';
+import 'net.dart';
+import 'subscription.dart';
+
+enum VpnPhase { disconnected, connecting, connected, disconnecting }
+
+const String kSingboxVersion = '1.14.7';
+const String kMihomoVersion = '1.19.34';
+
+String coreLabel(CoreKind c) => c == CoreKind.singbox ? 'sing-box' : 'Mihomo';
+String coreVersion(CoreKind c) => c == CoreKind.singbox ? kSingboxVersion : kMihomoVersion;
+
+/// How often the ping chip is re-measured while connected.
+const Duration kPingInterval = Duration(seconds: 10);
+
+/// Default core since v2.1.0 (sing-box stays selectable in settings).
+const CoreKind kDefaultCore = CoreKind.mihomo;
+
+/// prefs keys
+const String kPrefCore = 'core';
+const String kPrefCoreMigrated = 'core_default_v21';
+
+/// Reads the saved core and applies the one-time v2.1.0 migration: v2.0.0 defaulted to (and may
+/// have saved) sing-box, which did not work on the user's phone, so any pre-2.1 value becomes
+/// Mihomo once. A sing-box choice made after the upgrade is kept.
+Future<CoreKind> loadCoreWithMigration(SharedPreferences p) async {
+  if (p.getBool(kPrefCoreMigrated) != true) {
+    await p.setString(kPrefCore, 'mihomo');
+    await p.setBool(kPrefCoreMigrated, true);
+    return CoreKind.mihomo;
+  }
+  return switch (p.getString(kPrefCore)) {
+    'singbox' => CoreKind.singbox,
+    'mihomo' => CoreKind.mihomo,
+    _ => kDefaultCore,
+  };
+}
+
+/// Live traffic of the current session.
+class TrafficStats {
+  const TrafficStats({this.up = 0, this.down = 0, this.upSpeed = 0, this.downSpeed = 0});
+  final int up, down; // bytes since connect
+  final double upSpeed, downSpeed; // bytes/s
+  static const zero = TrafficStats();
+}
+
+/// Turns cumulative counters into session totals + smoothed speeds.
+class TrafficMeter {
+  int? _baseUp, _baseDown, _lastUp, _lastDown;
+  DateTime? _lastAt;
+  double _su = 0, _sd = 0;
+  TrafficStats value = TrafficStats.zero;
+
+  void reset() {
+    _baseUp = _baseDown = _lastUp = _lastDown = null;
+    _lastAt = null;
+    _su = _sd = 0;
+    value = TrafficStats.zero;
+  }
+
+  TrafficStats add(int up, int down, DateTime at) {
+    // counters went backwards (core restarted): start a new baseline
+    if (_lastUp != null && (up < _lastUp! || down < _lastDown!)) reset();
+    _baseUp ??= up;
+    _baseDown ??= down;
+    if (_lastAt != null) {
+      final dt = at.difference(_lastAt!).inMicroseconds / 1e6;
+      if (dt > 0) {
+        final u = (up - _lastUp!) / dt, d = (down - _lastDown!) / dt;
+        const k = 0.6; // light smoothing
+        _su = _su * (1 - k) + u * k;
+        _sd = _sd * (1 - k) + d * k;
+      }
+    }
+    _lastUp = up;
+    _lastDown = down;
+    _lastAt = at;
+    value = TrafficStats(
+        up: up - _baseUp!, down: down - _baseDown!, upSpeed: _su < 1 ? 0 : _su, downSpeed: _sd < 1 ? 0 : _sd);
+    return value;
+  }
+}
+
+/// Sorts delay-test results fastest first, dropping failures.
+List<String> rankByDelay(Map<String, int?> delays) {
+  final ok = delays.entries.where((e) => e.value != null && e.value! > 0).toList()
+    ..sort((a, b) => a.value!.compareTo(b.value!));
+  return [for (final e in ok) e.key];
+}
+
+class VpnController extends ChangeNotifier {
+  VpnController({MethodChannel? channel, List<SubscriptionStore>? stores})
+      : _ch = channel ?? const MethodChannel('neonvpn/vpn'),
+        subs = stores ?? [for (var m = 0; m < kMethodCount; m++) SubscriptionStore(m)];
+
+  final MethodChannel _ch;
+
+  /// One hidden subscription per connection method (index = method).
+  final List<SubscriptionStore> subs;
+
+  /// Selected connection method (0 = Direct, 1 = Method 2, 2 = Method 3), remembered in prefs.
+  int method = kDefaultMethod;
+
+  /// Subscription of the selected method.
+  SubscriptionStore get sub => subs[method];
+
+  /// Latency (ms) of the server in use, measured through the core while connected; null = failed
+  /// / not measured yet (the UI shows "—").
+  int? ping;
+
+  /// Clash API port (tests point it at a fake server).
+  @visibleForTesting
+  int apiPort = kApiPort;
+  Duration pingInterval = kPingInterval;
+  Timer? _pingTimer;
+  bool _pingBusy = false;
+
+  /// Servers of the current session (selected method, filtered for the running core); tag nX ==
+  /// _session[X].
+  List<Node> _session = const [];
+
+  VpnPhase phase = VpnPhase.disconnected;
+  Msg detail = Msg.none; // small line under the status ("Finding the fastest server…", errors)
+  String detailArg = '';
+  IpInfo? ip;
+  CoreKind core = kDefaultCore;
+  bool refreshing = false;
+  TrafficStats traffic = TrafficStats.zero;
+  final TrafficMeter _meter = TrafficMeter();
+  Timer? _trafficTimer;
+  bool _trafficBusy = false;
+  bool _useNativeTraffic = false;
+
+  ClashApi? _api;
+  Timer? _poll;
+  Timer? _watchdog;
+  int _watchFails = 0;
+  Future<bool>? _refreshing;
+  final Map<int, Future<bool>> _inflight = {};
+  DateTime? _lastRefreshAttempt;
+  bool _busy = false;
+
+  Future<void> init() async {
+    final p = await SharedPreferences.getInstance();
+    core = await loadCoreWithMigration(p);
+    final m = p.getInt(kPrefMethod) ?? kDefaultMethod;
+    method = (m >= 0 && m < subs.length) ? m : kDefaultMethod;
+    await Future.wait([for (final s in subs) s.loadCached()]);
+    // A VPN session may still be running from before the UI was closed.
+    final st = await _status();
+    final secret = p.getString('api_secret');
+    if (st['state'] == 'connected' && secret != null) {
+      _api = ClashApi(secret, port: apiPort);
+      core = st['core'] == 'mihomo' ? CoreKind.mihomo : CoreKind.singbox;
+      phase = VpnPhase.connected;
+      _startPolling();
+      _startWatchdog();
+      _startTraffic();
+      _startPing();
+      unawaited(_refreshIp());
+    }
+    notifyListeners();
+    unawaited(refreshSubscription());
+  }
+
+  /// Called on every app open / resume: refreshes ALL methods' subscriptions in parallel in the
+  /// background (each with its own timeout, cached copy kept on failure). The returned future
+  /// completes with the result of the *selected* method's refresh, so connect only waits for that.
+  Future<bool> refreshSubscription({bool force = false}) {
+    final last = _lastRefreshAttempt;
+    if (!force && _refreshing != null) return _refreshing!;
+    if (!force && last != null && DateTime.now().difference(last) < const Duration(seconds: 45)) {
+      return Future.value(false);
+    }
+    _lastRefreshAttempt = DateTime.now();
+    refreshing = true;
+    notifyListeners();
+    final tunnelUp = phase == VpnPhase.connected;
+    for (var m = 0; m < subs.length; m++) {
+      if (_inflight[m] != null && !force) continue;
+      final mm = m;
+      _inflight[mm] = subs[mm].refresh(tunnelUp: tunnelUp).catchError((_) => false).whenComplete(() {
+        _inflight.remove(mm);
+        notifyListeners();
+      });
+    }
+    final all = Future.wait(_inflight.values.toList()).whenComplete(() {
+      refreshing = false;
+      _refreshing = null;
+      notifyListeners();
+    });
+    unawaited(all.catchError((_) => <bool>[]));
+    final f = _inflight[method] ?? Future.value(false);
+    _refreshing = f.whenComplete(() => _refreshing = null);
+    return _refreshing!;
+  }
+
+  /// Selects a connection method (remembered). While connected, reconnects with the new method.
+  Future<void> setMethod(int m) async {
+    if (m == method || m < 0 || m >= subs.length) return;
+    if (phase == VpnPhase.connecting || phase == VpnPhase.disconnecting) return;
+    method = m;
+    final p = await SharedPreferences.getInstance();
+    await p.setInt(kPrefMethod, m);
+    notifyListeners();
+    if (phase == VpnPhase.connected) {
+      await disconnect();
+      await connect();
+    }
+  }
+
+  Future<void> setCore(CoreKind c) async {
+    if (c == core) return;
+    core = c;
+    final p = await SharedPreferences.getInstance();
+    await p.setString(kPrefCore, c == CoreKind.mihomo ? 'mihomo' : 'singbox');
+    notifyListeners();
+    if (phase == VpnPhase.connected) {
+      await disconnect();
+      await connect();
+    }
+  }
+
+  Future<void> toggle() async {
+    if (phase == VpnPhase.disconnected) {
+      await connect();
+    } else if (phase == VpnPhase.connected || phase == VpnPhase.connecting) {
+      await disconnect();
+    }
+  }
+
+  Future<Map<String, dynamic>> _status() async {
+    try {
+      final m = await _ch.invokeMapMethod<String, dynamic>('status');
+      return m ?? {};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  void _set(VpnPhase p, [Msg d = Msg.none, String arg = '']) {
+    phase = p;
+    detail = d;
+    detailArg = arg;
+    notifyListeners();
+  }
+
+  void _detail(Msg d, [String arg = '']) {
+    detail = d;
+    detailArg = arg;
+    notifyListeners();
+  }
+
+  /// Test/preview hook: put the controller into a given UI state without touching the platform.
+  @visibleForTesting
+  void debugSetState({VpnPhase? phase, IpInfo? ip, TrafficStats? traffic, CoreKind? core, int? ping, bool clearPing = false}) {
+    if (clearPing) this.ping = null;
+    if (ping != null) this.ping = ping;
+    if (phase != null) this.phase = phase;
+    if (ip != null) this.ip = ip;
+    if (traffic != null) this.traffic = traffic;
+    if (core != null) this.core = core;
+    notifyListeners();
+  }
+
+  String _title = 'Neon VPN';
+
+  /// Notification texts follow the UI language.
+  Future<void> applyLanguage(S s) async {
+    _title = s.t('appName');
+    try {
+      await _ch.invokeMethod('setTexts', {
+        'title': _title,
+        'connecting': s.t('connecting'),
+        'connected': s.t('connected'),
+        'disconnect': s.t('disconnect'),
+      });
+    } catch (_) {}
+  }
+
+  /// Recent core / tun2socks output from the native service (for the "copy log" button).
+  Future<String> nativeLog() async {
+    try {
+      return await _ch.invokeMethod<String>('log') ?? '';
+    } catch (_) {
+      return '';
+    }
+  }
+
+  /// Opens an https link externally (browser / Telegram app) via an Android VIEW intent.
+  Future<bool> openUrl(String url) async {
+    if (!url.startsWith('https://')) return false;
+    try {
+      return await _ch.invokeMethod<bool>('openUrl', {'url': url}) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<List<String>> _systemDns() async {
+    try {
+      final l = await _ch.invokeListMethod<String>('systemDns');
+      return l ?? const [];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  bool get _cancelled => phase != VpnPhase.connecting;
+
+  Future<void> connect() async {
+    if (_busy) return;
+    _busy = true;
+    ip = null;
+    _set(VpnPhase.connecting, Msg.preparing);
+    try {
+      await _connect();
+    } catch (e) {
+      if (!_cancelled) await _abort(Msg.failed, '$e');
+    } finally {
+      _busy = false;
+    }
+  }
+
+  Future<void> _connect() async {
+    try {
+      await _ch.invokeMethod('requestNotifications');
+    } catch (_) {}
+    final granted = await _ch.invokeMethod<bool>('prepareVpn') ?? false;
+    if (!granted) {
+      _set(VpnPhase.disconnected, Msg.permissionRequired);
+      return;
+    }
+    if (_cancelled) return;
+
+    // Use the freshest server list of the selected method: wait briefly for its in-flight / first
+    // refresh (the other methods keep refreshing in the background).
+    final inflight = _inflight[method];
+    if (inflight != null || sub.nodes.isEmpty) {
+      _detail(Msg.updatingServers);
+      final f = inflight ?? sub.refresh();
+      await f.timeout(Duration(seconds: sub.nodes.isEmpty ? 20 : 6), onTimeout: () => false);
+    }
+    final nodes = nodesForCore(core, sub.nodes);
+    _session = nodes;
+    if (nodes.isEmpty) {
+      _set(VpnPhase.disconnected, Msg.noServers);
+      return;
+    }
+    if (_cancelled) return;
+
+    final secret = _randomSecret();
+    final p = await SharedPreferences.getInstance();
+    await p.setString('api_secret', secret);
+    _api = ClashApi(secret, port: apiPort);
+    final coreName = core == CoreKind.mihomo ? 'mihomo' : 'singbox';
+    final sysDns = core == CoreKind.singbox ? await _systemDns() : const <String>[];
+    await _ch.invokeMethod(
+        'writeConfig', {'core': coreName, 'config': buildConfig(core, nodes, secret: secret, systemDns: sysDns)});
+    _detail(Msg.startingCore, coreLabel(core));
+    await _ch.invokeMethod('start', {'core': coreName});
+
+    if (!await _waitNative({'core'}, const Duration(seconds: 20))) return;
+    if (!await _waitApi()) {
+      await _abort(Msg.apiNoResponse, coreLabel(core));
+      return;
+    }
+    if (_cancelled) return;
+
+    // Delay-test every server through the core, fastest first.
+    _detail(Msg.findingFastest);
+    final tags = [for (var i = 0; i < nodes.length; i++) nodeTag(i)];
+    var (ranking, delays) = await _testAll(tags, 5000);
+    if (ranking.isEmpty && !_cancelled) (ranking, delays) = await _testAll(tags, 9000);
+    if (_cancelled) return;
+    if (ranking.isEmpty) {
+      await _abort(Msg.noServerReachable);
+      return;
+    }
+    // "auto" (url-test) follows the fastest live server and fails over on its own; if it is not
+    // on the best measured server, pin the best one explicitly.
+    await _api!.select('proxy', 'auto');
+    final autoNow = await _api!.now('auto');
+    var inUse = autoNow;
+    if (autoNow == null || !ranking.contains(autoNow)) {
+      await _api!.select('proxy', ranking.first);
+      inUse = ranking.first;
+    }
+
+    _detail(Msg.securing);
+    await _ch.invokeMethod('establish', {'title': _title});
+    if (!await _waitNative({'connected'}, const Duration(seconds: 12))) return;
+    if (_cancelled) return;
+
+    // Verify through the tunnel; fall back to the next fastest servers when it does not pass.
+    var info = await lookupExitIp();
+    for (var i = 0; info == null && i < ranking.length && i < 4 && !_cancelled; i++) {
+      _detail(Msg.tryingAnother);
+      await _api!.select('proxy', ranking[i]);
+      inUse = ranking[i];
+      info = await lookupExitIp();
+    }
+    if (_cancelled) return;
+    ip = info;
+    ping = inUse == null ? null : delays[inUse];
+    _set(VpnPhase.connected);
+    _startPolling();
+    _startWatchdog();
+    _startTraffic();
+    _startPing();
+  }
+
+  Future<(List<String>, Map<String, int?>)> _testAll(List<String> tags, int timeoutMs) async {
+    final res = await Future.wait(tags.map((t) => _api!.delay(t, timeoutMs: timeoutMs)));
+    final m = {for (var i = 0; i < tags.length; i++) tags[i]: res[i]};
+    return (rankByDelay(m), m);
+  }
+
+  /// Connection ping chip: latency of the server in use, every [kPingInterval] while connected.
+  void _startPing() {
+    _pingTimer?.cancel();
+    Future<void> tick() async {
+      if (phase != VpnPhase.connected || _api == null || _pingBusy) return;
+      _pingBusy = true;
+      try {
+        final cur = await _api!.activeNode();
+        final d = cur == null ? null : await _api!.delay(cur, timeoutMs: 5000);
+        if (phase == VpnPhase.connected && d != ping) {
+          ping = d;
+          notifyListeners();
+        }
+      } finally {
+        _pingBusy = false;
+      }
+    }
+
+    _pingTimer = Timer.periodic(pingInterval, (_) => tick());
+    if (ping == null) unawaited(tick());
+  }
+
+  Future<bool> _waitApi() async {
+    for (var i = 0; i < 40 && !_cancelled; i++) {
+      if (await _api!.ready()) return true;
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+    }
+    return false;
+  }
+
+  /// Waits for the native service to reach one of [states]; aborts on error/idle.
+  Future<bool> _waitNative(Set<String> states, Duration max) async {
+    final end = DateTime.now().add(max);
+    while (DateTime.now().isBefore(end)) {
+      if (_cancelled) return false;
+      final st = await _status();
+      final s = st['state'] as String? ?? '';
+      if (states.contains(s)) return true;
+      if (s == 'error' || s == 'idle') {
+        final err = (st['error'] as String?) ?? '';
+        if (err.isEmpty) {
+          await _abort(Msg.stopped);
+        } else {
+          await _abort(Msg.raw, err);
+        }
+        return false;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    }
+    await _abort(Msg.timedOut);
+    return false;
+  }
+
+  Future<void> _abort(Msg msg, [String arg = '']) async {
+    try {
+      await _ch.invokeMethod('stop');
+    } catch (_) {}
+    _stopTimers();
+    ip = null;
+    _set(VpnPhase.disconnected, msg, arg);
+  }
+
+  Future<void> disconnect() async {
+    _stopTimers();
+    _set(VpnPhase.disconnecting);
+    try {
+      await _ch.invokeMethod('stop');
+    } catch (_) {}
+    for (var i = 0; i < 25; i++) {
+      final s = (await _status())['state'];
+      if (s == null || s == 'idle' || s == 'error') break;
+      await Future<void>.delayed(const Duration(milliseconds: 120));
+    }
+    ip = null;
+    _set(VpnPhase.disconnected);
+  }
+
+  void _startPolling() {
+    _poll?.cancel();
+    _poll = Timer.periodic(const Duration(seconds: 2), (_) async {
+      if (phase != VpnPhase.connected) return;
+      final st = await _status();
+      final s = st['state'];
+      if (s == 'idle' || s == 'error') {
+        _stopTimers();
+        ip = null;
+        final err = (st['error'] as String?) ?? '';
+        _set(VpnPhase.disconnected, err.isEmpty ? Msg.none : Msg.raw, err);
+      }
+    });
+  }
+
+  /// While the app is open: if the server in use stops answering twice in a row, re-test and
+  /// move to the fastest live one.
+  void _startWatchdog() {
+    _watchdog?.cancel();
+    _watchFails = 0;
+    _watchdog = Timer.periodic(const Duration(seconds: 30), (_) async {
+      if (phase != VpnPhase.connected || _api == null) return;
+      final cur = await _api!.activeNode();
+      if (cur == null) return;
+      final d = await _api!.delay(cur, timeoutMs: 6000);
+      if (d != null) {
+        _watchFails = 0;
+        return;
+      }
+      if (++_watchFails < 2) return;
+      _watchFails = 0;
+      final n = _session.isNotEmpty ? _session.length : nodesForCore(core, sub.nodes).length;
+      final tags = [for (var i = 0; i < n; i++) nodeTag(i)];
+      final (ranking, delays) = await _testAll(tags, 6000);
+      if (ranking.isNotEmpty && phase == VpnPhase.connected) {
+        await _api!.select('proxy', ranking.first);
+        ping = delays[ranking.first];
+        notifyListeners();
+        await _refreshIp();
+      }
+    });
+  }
+
+  Future<void> _refreshIp() async {
+    final info = await lookupExitIp();
+    if (info != null && phase == VpnPhase.connected) {
+      ip = info;
+      notifyListeners();
+    }
+  }
+
+  /// Live up/down counters, once a second while connected. Source: the core's Clash API
+  /// (`/connections` totals - same on sing-box and mihomo); if that is unavailable, the native
+  /// TrafficStats counters of the app uid (the core processes run under it).
+  void _startTraffic() {
+    _trafficTimer?.cancel();
+    _meter.reset();
+    traffic = TrafficStats.zero;
+    _useNativeTraffic = false;
+    var apiFails = 0;
+    _trafficTimer = Timer.periodic(const Duration(seconds: 1), (_) async {
+      if (phase != VpnPhase.connected || _trafficBusy) return;
+      _trafficBusy = true;
+      try {
+        (int, int)? t;
+        if (!_useNativeTraffic && _api != null) {
+          t = await _api!.totals();
+          if (t == null && ++apiFails >= 3) {
+            _useNativeTraffic = true;
+            _meter.reset();
+          }
+          if (t != null) apiFails = 0;
+        }
+        if (_useNativeTraffic) t = await _nativeTraffic();
+        if (t != null && phase == VpnPhase.connected) {
+          traffic = _meter.add(t.$1, t.$2, DateTime.now());
+          notifyListeners();
+        }
+      } finally {
+        _trafficBusy = false;
+      }
+    });
+  }
+
+  Future<(int, int)?> _nativeTraffic() async {
+    try {
+      final m = await _ch.invokeMapMethod<String, dynamic>('uidTraffic');
+      final tx = m?['tx'], rx = m?['rx'];
+      if (tx is int && rx is int && tx >= 0 && rx >= 0) return (tx, rx);
+    } catch (_) {}
+    return null;
+  }
+
+  void _stopTimers() {
+    _poll?.cancel();
+    _watchdog?.cancel();
+    _trafficTimer?.cancel();
+    _pingTimer?.cancel();
+    _pingTimer = null;
+    ping = null;
+    _poll = null;
+    _watchdog = null;
+    _trafficTimer = null;
+    traffic = TrafficStats.zero;
+    _meter.reset();
+  }
+
+  static String _randomSecret() {
+    final r = Random.secure();
+    return List.generate(24, (_) => r.nextInt(16).toRadixString(16)).join();
+  }
+
+  @override
+  void dispose() {
+    _stopTimers();
+    super.dispose();
+  }
+}

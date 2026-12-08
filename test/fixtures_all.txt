@@ -1,0 +1,9 @@
+vless://b831381d-6324-4d53-ad4f-8cda48b30811@1.2.3.4:443?security=reality&sni=www.amazon.com&fp=chrome&pbk=SbVKOEMjK0sIlbwg4akyBg5mL5KZwwB-ed4eEE7YnRc&sid=ab12&type=tcp&flow=xtls-rprx-vision#reality
+vless://b831381d-6324-4d53-ad4f-8cda48b30811@h.com:443?security=tls&type=ws&host=cdn.com&path=%2Fws%3Fed%3D2048&sni=cdn.com#ws
+vless://b831381d-6324-4d53-ad4f-8cda48b30811@h.com:443?security=tls&type=grpc&serviceName=gun&sni=h.com&alpn=h2#grpc
+vless://b831381d-6324-4d53-ad4f-8cda48b30811@h.com:80?type=httpupgrade&host=h.com&path=%2Fup#hu
+trojan://pass@t.com:443?allowInsecure=1&type=ws&path=%2Ft#trojan
+vmess://eyJ2IjoiMiIsInBzIjoidm0iLCJhZGQiOiJ2LmNvbSIsInBvcnQiOiI4NDQzIiwiaWQiOiJiODMxMzgxZC02MzI0LTRkNTMtYWQ0Zi04Y2RhNDhiMzA4MTEiLCJhaWQiOiIwIiwic2N5IjoiYXV0byIsIm5ldCI6IndzIiwiaG9zdCI6InYuY29tIiwicGF0aCI6Ii9wIiwidGxzIjoidGxzIiwic25pIjoidi5jb20ifQ==
+hy2://user:pw@ex.com:443,20000-30000/?sni=a.com&obfs=salamander&obfs-password=ob#hy2
+ss://YWVzLTEyOC1nY206dGVzdA@1.1.1.1:80/?plugin=obfs-local%3Bobfs%3Dhttp%3Bobfs-host%3Dbing.com#obfs
+ss://2022-blake3-aes-128-gcm:YctPZ6U7xPPcU%2Bgp3u%2B0tw%3D%3D@1.2.3.4:8388#ss2022

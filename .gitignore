@@ -22,6 +22,10 @@ android/app/build/
 android/**/GeneratedPluginRegistrant.java
 .cxx/
 
+# Large cores are restored from cores/*.xz.part* by the workflow
+android/app/src/main/jniLibs/arm64-v8a/libmihomo.so
+android/app/src/main/jniLibs/arm64-v8a/libsingbox.so
+
 # Signing material - never commit
 key.properties
 **/key.properties

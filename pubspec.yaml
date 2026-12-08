@@ -1,0 +1,36 @@
+name: neonvpn
+description: "Neon VPN 2.3 - simple Mihomo / sing-box VPN client"
+publish_to: 'none'
+version: 2.3.0+7
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  shared_preferences: ^2.5.6
+  material_ui: ^1.1.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+# shared_preferences_android >=2.5 depends on package:jni which needs the
+# Android NDK to compile C code; the build host (linux-arm64) has no NDK.
+dependency_overrides:
+  shared_preferences_android: 2.4.28
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/images/app_icon.png
+  fonts:
+    - family: Vazirmatn
+      fonts:
+        - asset: assets/fonts/Vazirmatn-Regular.ttf
+        - asset: assets/fonts/Vazirmatn-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Vazirmatn-Bold.ttf
+          weight: 700
