@@ -27,6 +27,41 @@ Future<void> main() async {
   runApp(NeonApp(vpn: vpn, lang: lang));
 }
 
+ThemeData neonTheme() => ThemeData(
+      brightness: Brightness.light,
+      fontFamily: 'Vazirmatn',
+      // colour emoji (flags) - on Android the system emoji font is used anyway
+      fontFamilyFallback: const ['NotoColorEmoji'],
+      scaffoldBackgroundColor: kPageTop,
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: const Color(0xFF7B6CF6),
+        brightness: Brightness.light,
+        surface: Colors.white,
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(foregroundColor: const Color(0xFF00A57F)),
+      ),
+      snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
+    );
+
+/// Bare app shell (theme, strings, text direction) around [child], for tests and screenshots.
+class NeonTestShell extends StatelessWidget {
+  const NeonTestShell({super.key, required this.lang, required this.child});
+  final AppLang lang;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = S(lang);
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: neonTheme(),
+      builder: (context, c) => Strings(s: s, child: Directionality(textDirection: s.dir, child: c!)),
+      home: child,
+    );
+  }
+}
+
 class NeonApp extends StatefulWidget {
   const NeonApp({super.key, required this.vpn, this.lang, this.showSplash = true});
   final VpnController vpn;
@@ -50,22 +85,7 @@ class _NeonAppState extends State<NeonApp> {
         return MaterialApp(
           title: s.t('appName'),
           debugShowCheckedModeBanner: false,
-          theme: ThemeData(
-            brightness: Brightness.light,
-            fontFamily: 'Vazirmatn',
-            // colour emoji (flags) - on Android the system emoji font is used anyway
-            fontFamilyFallback: const ['NotoColorEmoji'],
-            scaffoldBackgroundColor: kPageTop,
-            colorScheme: ColorScheme.fromSeed(
-              seedColor: const Color(0xFF7B6CF6),
-              brightness: Brightness.light,
-              surface: Colors.white,
-            ),
-            textButtonTheme: TextButtonThemeData(
-              style: TextButton.styleFrom(foregroundColor: const Color(0xFF00A57F)),
-            ),
-            snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
-          ),
+          theme: neonTheme(),
           // RTL for Persian (no flutter_localizations needed: the whole navigator sits in here).
           builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
             value: kLightBars,

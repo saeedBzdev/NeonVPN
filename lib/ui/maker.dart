@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/about.dart';
 import '../l10n/strings.dart';
 import 'glass.dart';
+import 'licence.dart';
 
 typedef UrlOpener = Future<bool> Function(String url);
 
@@ -280,6 +281,14 @@ class AboutSheet extends StatelessWidget {
                   title: s.t('telegram'),
                   value: linkLabel(kTelegramUrl),
                   onTap: () => openLink(context, onOpen, kTelegramUrl),
+                ),
+                const SizedBox(height: 8),
+                _AboutRow(
+                  key: const Key('about-licence'),
+                  leading: const _GlyphCircle(icon: Icons.gavel_rounded, colors: [Color(0xFF45E8C0), Color(0xFF00A985)]),
+                  title: s.t('licence'),
+                  value: 'AGPL-3.0',
+                  onTap: () => showLicenceSheet(context, onOpen),
                 ),
                 const SizedBox(height: 14),
                 const MakerLine(fontSize: 12, iconSize: 16, color: kInkFaint),

@@ -20,14 +20,19 @@ android {
     // libflutter.so (~170 MB unstripped -> ~11 MB). Without an NDK AGP only warns "Unable to strip".
     ndkVersion = "28.2.13676358"
 
-    // mihomo and tun2socks are executables shipped as lib*.so and launched with
-    // ProcessBuilder from nativeLibraryDir, so native libs must be extracted (legacy packaging).
+    // mihomo, tun2socks, aether, psiphon-tunnel-core and lyrebird are executables shipped as lib*.so and launched with
+    // ProcessBuilder from nativeLibraryDir, so native libs must be extracted and are stored
+    // compressed in the APK (legacy packaging).
     packaging {
         jniLibs {
             useLegacyPackaging = true
-            // Only the bundled (already stripped) core executables are left untouched, so their bytes
-            // keep matching cores/SHA256SUMS; everything else (libflutter.so, libapp.so) is stripped.
-            keepDebugSymbols += setOf("**/libmihomo.so", "**/libtun2socks.so")
+            // The bundled core executables ship stripped by their authors (mihomo/tun2socks, and Aether 2.5.0 with
+            // psiphon-tunnel-core and lyrebird from the official release archive) and are left untouched, so their
+            // bytes keep matching the verified checksums; everything else (libflutter.so, libapp.so) is stripped.
+            keepDebugSymbols += setOf(
+                "**/libmihomo.so", "**/libtun2socks.so",
+                "**/libaether.so", "**/libpsiphon.so", "**/liblyrebird.so",
+            )
             // arm64 only (Xiaomi & other modern phones).
             excludes += setOf("lib/x86/**", "lib/x86_64/**", "lib/armeabi-v7a/**")
         }
@@ -70,8 +75,10 @@ android {
             // TODO: Add your own signing config for the release build.
             // Signing with the debug keys for now, so `flutter run --release` works.
             signingConfig = if (keystorePropertiesFile.exists()) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
-            isMinifyEnabled = false
-            isShrinkResources = false
+            // R8: shrinks the Kotlin/AndroidX/Flutter embedding dex (no reflection in the app code).
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
 }
@@ -84,6 +91,12 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    // Unit tests of the pure Kotlin logic (Engines, ReconnectPolicy, SplitTunnel): ./gradlew :app:testDebugUnitTest
+    // (AGP 9 only creates unit-test tasks for the tested build type, debug)
+    testImplementation("junit:junit:4.13.2")
 }
 
 // The build host has no Android NDK (linux-arm64), so AGP cannot strip

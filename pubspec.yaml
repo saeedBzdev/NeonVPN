@@ -1,7 +1,7 @@
 name: neonvpn
-description: "Neon VPN - simple Mihomo VPN client for Android"
+description: "Neon VPN - simple VPN client for Android (Mihomo + Aether engines: WARP, gool, Psiphon, Tor)"
 publish_to: 'none'
-version: 1.0.0+11
+version: 2.0.0+12
 
 environment:
   sdk: ^3.14.0
@@ -26,6 +26,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/images/app_icon.png
+    - assets/licenses/
   fonts:
     - family: Vazirmatn
       fonts:

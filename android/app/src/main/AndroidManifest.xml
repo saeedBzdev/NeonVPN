@@ -6,7 +6,7 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
-        android:label="Neon VPN"
+        android:label="@string/app_name"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
@@ -47,6 +47,21 @@
                 android:value="true" />
         </service>
 
+        <!-- Quick Settings tile: connect / disconnect (v2.0.0) -->
+        <service
+            android:name=".NeonTileService"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:icon="@drawable/ic_stat_neon"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.TOGGLEABLE_TILE"
+                android:value="true" />
+        </service>
+
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
@@ -55,6 +70,11 @@
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
+        </intent>
+        <!-- Split tunneling app picker: launchable apps (Android 11+ package visibility) -->
+        <intent>
+            <action android:name="android.intent.action.MAIN"/>
+            <category android:name="android.intent.category.LAUNCHER"/>
         </intent>
         <!-- Android 11+ package visibility: open https links (About page, Telegram, GitHub) -->
         <intent>

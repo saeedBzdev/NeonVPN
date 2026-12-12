@@ -1,7 +1,8 @@
-# NeonVPN release build: latest stable Mihomo core, tests, signed arm64 release APK,
-# artifact, and (on a v* tag)
-# a GitHub release with the APK attached. Toolchain:
-# Flutter 3.50.1 (Dart 3.14), JDK 17, compileSdk 37, Gradle 9.5 / AGP 9.3.1 (wrapper).
+# NeonVPN release build: Mihomo (pinned stable) as the front core, the official prebuilt Aether v2.5.0
+# release (Aether + psiphon-tunnel-core + lyrebird, CluvexStudio/Aether, AGPL-3.0) downloaded and
+# sha256-verified, tests, signed arm64 release APK (<= 60,000,000 bytes), artifact, and (on a v* tag) a
+# GitHub release with the APK attached. Nothing is compiled from Rust/Go here. Toolchain:
+# Flutter 3.50.3 (Dart 3.14), JDK 17, compileSdk 37, Gradle 9.5 / AGP 9.3.1 (wrapper).
 name: Build release APK
 
 on:
@@ -16,38 +17,40 @@ concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: false
 
+env:
+  # Front core (update together with cores/SHA256SUMS and the --dart-define below).
+  MIHOMO_TAG: v1.19.34
+  # Official Aether release assets (update together with THIRD_PARTY_NOTICES.md and cores/README.md).
+  AETHER_REPO: CluvexStudio/Aether
+  AETHER_TAG: v2.5.0
+  AETHER_ASSET: aether-android-arm64.tar.gz
+  AETHER_ASSET_SHA256: 24e5ada7cab528da4c876c6686c3b67f3500a70e4a146139f18a620800c12c5f
+  # Files inside the archive (as released, already stripped by the author; shipped byte-identical).
+  AETHER_BIN_SHA256: 116ba398d5fd83fd95732293a233ba5a5c25753620f1678ccbd096501cef72a1
+  PSIPHON_BIN_SHA256: b6921388b87109837f2ee60504de6854259ae4276a085e4922f300e15e20ebcc
+  LYREBIRD_BIN_SHA256: 1dd9ab5e6dbb752348e5eb320995a546e3680fd999f837f67e1510a71f963a33
+
 jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
-      FLUTTER_VERSION: '3.50.1'
+      FLUTTER_VERSION: '3.50.3'
     steps:
       - uses: actions/checkout@v5
 
-      # Mihomo is the only core and is always the latest STABLE release (no prerelease/Alpha/draft).
-      # Download + checksum failures fail the build: never a silent fallback to an older core.
-      - name: Resolve latest stable Mihomo
+      # Mihomo is pinned (MIHOMO_TAG, a stable release). Download + checksum failures fail the build.
+      - name: Mihomo release metadata
         id: mihomo
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          api() { curl -fsSL --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$@"; }
-          api "https://api.github.com/repos/MetaCubeX/mihomo/releases?per_page=40" > /tmp/mh_releases.json
-          tag=$(jq -r '[.[] | select(.draft == false and .prerelease == false
-                         and (.tag_name | test("^v[0-9]+\\.[0-9]+\\.[0-9]+$")))]
-                       | sort_by(.published_at) | last | .tag_name // empty' /tmp/mh_releases.json)
-          latest=$(api https://api.github.com/repos/MetaCubeX/mihomo/releases/latest | jq -r '.tag_name // empty')
-          [ -n "$tag" ] || { echo "::error::No stable Mihomo release found"; exit 1; }
-          if [ -n "$latest" ] && [ "$latest" != "$tag" ]; then
-            echo "::warning::releases/latest says $latest, newest stable by date is $tag; using $tag"
-          fi
-          jq --arg t "$tag" '.[] | select(.tag_name == $t)' /tmp/mh_releases.json > /tmp/mh_rel.json
-          [ "$(jq -r .prerelease /tmp/mh_rel.json)" = "false" ] || { echo "::error::$tag is a prerelease"; exit 1; }
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
-          echo "Mihomo latest stable: $tag"
+          curl -fsSL --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/MetaCubeX/mihomo/releases/tags/$MIHOMO_TAG" > /tmp/mh_rel.json
+          [ "$(jq -r .prerelease /tmp/mh_rel.json)" = "false" ] || { echo "::error::$MIHOMO_TAG is a prerelease"; exit 1; }
+          echo "tag=$MIHOMO_TAG" >> "$GITHUB_OUTPUT"
+          echo "version=${MIHOMO_TAG#v}" >> "$GITHUB_OUTPUT"
 
       - name: Download + verify Mihomo (android-arm64 for the APK, linux-amd64 for mihomo -t)
         env:
@@ -86,6 +89,36 @@ jobs:
           cat /tmp/cores.sha256
           ls -l "$d"
           echo "MIHOMO_BIN=/tmp/mihomo" >> "$GITHUB_ENV"
+
+      # Aether v2.5.0: the author's prebuilt Android arm64 archive. Verified twice: against the sha256 pinned
+      # above and against the digest GitHub publishes for the asset; then each binary against its own pin.
+      # psiphon-tunnel-core and lyrebird are renamed lib*.so so Android extracts them to nativeLibraryDir;
+      # the app passes their paths explicitly (--native-lib-dir, --psiphon-bin, --tor-pt).
+      - name: Download + verify Aether ${{ env.AETHER_TAG }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$AETHER_REPO/releases/tags/$AETHER_TAG" > /tmp/ae_rel.json
+          url=$(jq -r --arg n "$AETHER_ASSET" '.assets[] | select(.name == $n) | .browser_download_url' /tmp/ae_rel.json)
+          pub=$(jq -r --arg n "$AETHER_ASSET" '.assets[] | select(.name == $n) | .digest // empty' /tmp/ae_rel.json | sed 's/^sha256://')
+          [ -n "$url" ] || { echo "::error::$AETHER_ASSET not in $AETHER_REPO $AETHER_TAG"; exit 1; }
+          [ "$pub" = "$AETHER_ASSET_SHA256" ] || { echo "::error::published digest $pub != pinned $AETHER_ASSET_SHA256"; exit 1; }
+          curl -fsSL --retry 3 -o /tmp/aether.tgz "$url"
+          echo "$AETHER_ASSET_SHA256  /tmp/aether.tgz" | sha256sum -c -
+          mkdir -p /tmp/aether && tar -xzf /tmp/aether.tgz -C /tmp/aether
+          cd /tmp/aether
+          printf '%s  %s\n' "$AETHER_BIN_SHA256" aether "$PSIPHON_BIN_SHA256" pt/psiphon-tunnel-core \
+            "$LYREBIRD_BIN_SHA256" pt/lyrebird | sha256sum -c -
+          ls LICENSES
+          d="$GITHUB_WORKSPACE/android/app/src/main/jniLibs/arm64-v8a"
+          install -m 755 aether "$d/libaether.so"
+          install -m 755 pt/psiphon-tunnel-core "$d/libpsiphon.so"
+          install -m 755 pt/lyrebird "$d/liblyrebird.so"
+          file "$d"/libaether.so "$d"/libpsiphon.so "$d"/liblyrebird.so
+          (cd "$d" && sha256sum libaether.so libpsiphon.so liblyrebird.so) >> /tmp/cores.sha256
+          cat /tmp/cores.sha256
 
       - name: Check signing secrets
         env:
@@ -147,6 +180,10 @@ jobs:
         run: flutter pub get
 
       # Tests run `mihomo -t` (MIHOMO_BIN = linux build of the same release) on generated configs.
+      - name: Kotlin unit tests
+        working-directory: android
+        run: ./gradlew --no-daemon :app:testDebugUnitTest
+
       - name: flutter test
         run: flutter test --dart-define=MIHOMO_VERSION=${{ steps.mihomo.outputs.version }}
 
@@ -201,13 +238,14 @@ jobs:
           "$BT/aapt2" dump badging "$out" | grep -E "^package" | tee /tmp/badging.txt
           grep -q "versionName='$v'" /tmp/badging.txt
           grep -q "versionCode='${{ steps.ver.outputs.code }}'" /tmp/badging.txt
-          echo "APK size: $(stat -c %s "$out") bytes"
+          size=$(stat -c %s "$out"); echo "APK size: $size bytes"
+          [ "$size" -le 60000000 ] || { echo "::error::APK is $size bytes (> 60,000,000)"; exit 1; }
           unzip -lv "$out" 'lib/*'
-          # mihomo + tun2socks byte-identical to the verified files; no sing-box, no other ABIs
+          # mihomo, tun2socks and the Aether binaries byte-identical to the verified files; no other ABIs
           mkdir -p /tmp/apklib && unzip -o -q "$out" 'lib/*' -d /tmp/apklib
           (cd /tmp/apklib/lib/arm64-v8a && sha256sum -c /tmp/cores.sha256)
           [ "$(ls /tmp/apklib/lib)" = "arm64-v8a" ] || { echo "::error::unexpected ABIs: $(ls /tmp/apklib/lib)"; exit 1; }
-          extra=$(ls /tmp/apklib/lib/arm64-v8a | grep -vxE 'libmihomo\.so|libtun2socks\.so|libflutter\.so|libapp\.so|libdatastore_shared_counter\.so' || true)
+          extra=$(ls /tmp/apklib/lib/arm64-v8a | grep -vxE 'libmihomo\.so|libtun2socks\.so|libaether\.so|libpsiphon\.so|liblyrebird\.so|libflutter\.so|libapp\.so|libdatastore_shared_counter\.so' || true)
           [ -z "$extra" ] || { echo "::error::unexpected native libs: $extra"; exit 1; }
           echo "Mihomo in APK: ${{ steps.mihomo.outputs.tag }}"
 

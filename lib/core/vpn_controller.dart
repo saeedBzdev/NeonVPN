@@ -9,11 +9,16 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../l10n/strings.dart';
 import 'about.dart';
 import 'configs.dart';
+import 'engines.dart';
 import 'links.dart';
 import 'net.dart';
+import 'reconnect.dart';
+import 'split.dart';
 import 'subscription.dart';
 
 export 'about.dart' show kMihomoVersion, kCoreLabel;
+export 'engines.dart' show Engine, EngineX, EngineFamily, AetherOptions, modesOf;
+export 'split.dart' show SplitConfig, SplitMode, SplitStore, AppEntry;
 
 enum VpnPhase { disconnected, connecting, connected, disconnecting }
 
@@ -90,11 +95,57 @@ List<String> rankByDelay(Map<String, int?> delays) {
 }
 
 class VpnController extends ChangeNotifier {
-  VpnController({MethodChannel? channel, List<SubscriptionStore>? stores})
+  VpnController({MethodChannel? channel, List<SubscriptionStore>? stores, SplitStore? split})
       : _ch = channel ?? const MethodChannel('neonvpn/vpn'),
-        subs = stores ?? [for (var m = 0; m < kMethodCount; m++) SubscriptionStore(m)];
+        subs = stores ?? [for (var m = 0; m < kMethodCount; m++) SubscriptionStore(m)],
+        splitStore = split ?? SplitStore(channel);
+
+  /// Per-app split tunneling settings (native prefs).
+  final SplitStore splitStore;
+  SplitConfig split = SplitConfig.none;
+
+  /// Saves the split-tunnel choice; it applies when the tunnel is (re)created.
+  Future<void> setSplit(SplitConfig c) async {
+    split = c;
+    notifyListeners();
+    await splitStore.save(c);
+  }
 
   final MethodChannel _ch;
+
+  /// Options of the Aether modes (Settings → Aether), remembered in prefs.
+  AetherOptions aether = const AetherOptions();
+
+  /// Saves the Aether options; while an Aether mode is connected it reconnects to apply them.
+  Future<void> setAetherOptions(AetherOptions o) async {
+    final n = o.normalized();
+    if (n == aether) return;
+    aether = n;
+    notifyListeners();
+    await n.save();
+    if (engine.isAether && phase == VpnPhase.connected) {
+      await disconnect();
+      await connect();
+    }
+  }
+
+  /// Selected connection engine (v2.0.0), remembered in prefs.
+  Engine engine = Engine.mihomo;
+
+  /// Aether mode used last (the picker returns to it when "Aether" is tapped).
+  Engine? lastAether;
+
+  /// Engines this build ships (the native side reports which core binaries are present).
+  List<Engine> engines = Engine.values;
+
+  /// Follows the native state while connected (smart reconnect).
+  final LinkWatcher _link = LinkWatcher();
+
+  /// True while the service restarts the cores after a network change.
+  bool get reconnecting => _link.reconnecting;
+
+  /// "Mihomo", "Aether · Mihomo", ... for the status line and the log.
+  String get coreLabel => engine.coreLabel;
 
   /// One hidden subscription per connection method (index = method).
   final List<SubscriptionStore> subs;
@@ -153,11 +204,21 @@ class VpnController extends ChangeNotifier {
     await migrateCorePref(p);
     final m = p.getInt(kPrefMethod) ?? kDefaultMethod;
     method = (m >= 0 && m < subs.length) ? m : kDefaultMethod;
+    engines = await _engines();
+    split = await splitStore.load();
+    aether = await AetherOptions.load();
+    engine = engineFromName(p.getString(kPrefEngine));
+    final la = p.getString('last_aether');
+    lastAether = la == null ? null : engineFromName(la);
+    if (lastAether == Engine.mihomo) lastAether = null;
+    if (!engines.contains(engine)) engine = Engine.mihomo;
     await Future.wait([for (final s in subs) s.loadCached()]);
     // A VPN session may still be running from before the UI was closed.
     final st = await _status();
     final secret = p.getString('api_secret');
-    if (st['state'] == 'connected' && secret != null) {
+    if ((st['state'] == 'connected' || st['state'] == 'reconnecting') && secret != null) {
+      final running = st['engine'];
+      if (running is String) engine = engineFromName(running);
       _api = ClashApi(secret, port: apiPort);
       phase = VpnPhase.connected;
       _startPolling();
@@ -216,6 +277,35 @@ class VpnController extends ChangeNotifier {
     }
   }
 
+  /// Selects a connection engine (remembered). While connected, reconnects with the new engine.
+  Future<void> setEngine(Engine e) async {
+    if (e == engine || !engines.contains(e)) return;
+    if (phase == VpnPhase.connecting || phase == VpnPhase.disconnecting) return;
+    engine = e;
+    final p = await SharedPreferences.getInstance();
+    await p.setString(kPrefEngine, e.id);
+    if (e.isAether) {
+      lastAether = e;
+      await p.setString('last_aether', e.id);
+    }
+    notifyListeners();
+    if (phase == VpnPhase.connected) {
+      await disconnect();
+      await connect();
+    }
+  }
+
+  Future<List<Engine>> _engines() async {
+    try {
+      final l = await _ch.invokeListMethod<dynamic>('engines');
+      if (l == null || l.isEmpty) return Engine.values;
+      final out = [for (final e in Engine.values) if (l.contains(e.id)) e];
+      return out.contains(Engine.mihomo) ? out : [Engine.mihomo, ...out];
+    } catch (_) {
+      return Engine.values;
+    }
+  }
+
   Future<void> toggle() async {
     if (phase == VpnPhase.disconnected) {
       await connect();
@@ -268,6 +358,9 @@ class VpnController extends ChangeNotifier {
         'connecting': s.t('connecting'),
         'connected': s.t('connected'),
         'disconnect': s.t('disconnect'),
+        'disconnected': s.t('disconnected'),
+        'reconnecting': s.t('reconnecting'),
+        'waitingNetwork': s.t('waitingNetwork'),
       });
     } catch (_) {}
   }
@@ -317,6 +410,10 @@ class VpnController extends ChangeNotifier {
       return;
     }
     if (_cancelled) return;
+    if (engine != Engine.mihomo) {
+      await _connectChain();
+      return;
+    }
 
     // Use the freshest server list of the selected method: wait briefly for its in-flight / first
     // refresh (the other methods keep refreshing in the background).
@@ -345,7 +442,7 @@ class VpnController extends ChangeNotifier {
     await _ch.invokeMethod('writeConfig',
         {'core': 'mihomo', 'config': buildConfig(nodes, secret: secret, hosts: hosts)});
     _detail(Msg.startingCore, kCoreLabel);
-    await _ch.invokeMethod('start', {'core': 'mihomo'});
+    await _ch.invokeMethod('start', {'core': 'mihomo', 'engine': Engine.mihomo.id});
 
     if (!await _waitNative({'core'}, const Duration(seconds: 20))) return;
     if (!await _waitApi()) {
@@ -376,7 +473,7 @@ class VpnController extends ChangeNotifier {
 
     _detail(Msg.securing);
     await _ch.invokeMethod('establish', {'title': _title});
-    if (!await _waitNative({'connected'}, const Duration(seconds: 12))) return;
+    if (!await _waitNative({'connected', 'reconnecting'}, const Duration(seconds: 12))) return;
     if (_cancelled) return;
 
     // Verify through the tunnel; fall back to the next fastest servers when it does not pass.
@@ -390,6 +487,47 @@ class VpnController extends ChangeNotifier {
     if (_cancelled) return;
     ip = info;
     ping = inUse == null ? null : delays[inUse];
+    _set(VpnPhase.connected);
+    _startPolling();
+    _startWatchdog();
+    _startTraffic();
+    _startPing();
+  }
+
+  /// Aether modes (WARP, gool, Psiphon, Tor): the native service starts Aether, then mihomo with a
+  /// chain config whose single proxy (n0) is Aether's SOCKS5 exit.
+  Future<void> _connectChain() async {
+    final e = engine;
+    _session = const [];
+    final secret = _randomSecret();
+    final p = await SharedPreferences.getInstance();
+    await p.setString('api_secret', secret);
+    _api = ClashApi(secret, port: apiPort);
+    await _ch.invokeMethod('writeConfig', {'core': 'mihomo', 'config': buildChainConfig(secret: secret)});
+    _detail(e.family == EngineFamily.tor ? Msg.startingTor : Msg.startingCore, e.label);
+    await _ch.invokeMethod('start', {'core': 'mihomo', 'engine': e.id, ...aether.toArgs()});
+    if (!await _waitNative({'core'}, e.startTimeout)) return;
+    if (!await _waitApi()) {
+      await _abort(Msg.apiNoResponse, kCoreLabel);
+      return;
+    }
+    if (_cancelled) return;
+    _detail(Msg.securing);
+    int? d;
+    for (var i = 0; i < 3 && d == null && !_cancelled; i++) {
+      d = await _api!.delay(nodeTag(0), timeoutMs: e.delayTimeoutMs);
+    }
+    if (_cancelled) return;
+    if (d == null) {
+      await _abort(Msg.noServerReachable);
+      return;
+    }
+    await _ch.invokeMethod('establish', {'title': _title});
+    if (!await _waitNative({'connected', 'reconnecting'}, const Duration(seconds: 12))) return;
+    if (_cancelled) return;
+    ip = await lookupExitIp();
+    if (_cancelled) return;
+    ping = d;
     _set(VpnPhase.connected);
     _startPolling();
     _startWatchdog();
@@ -503,15 +641,27 @@ class VpnController extends ChangeNotifier {
 
   void _startPolling() {
     _poll?.cancel();
+    _link.reset();
     _poll = Timer.periodic(const Duration(seconds: 2), (_) async {
       if (phase != VpnPhase.connected) return;
       final st = await _status();
-      final s = st['state'];
-      if (s == 'idle' || s == 'error') {
-        _stopTimers();
-        ip = null;
-        final err = (st['error'] as String?) ?? '';
-        _set(VpnPhase.disconnected, err.isEmpty ? Msg.none : Msg.raw, err);
+      if (phase != VpnPhase.connected) return;
+      final r = st['reconnects'];
+      switch (_link.onStatus(st['state'] as String?, reconnects: r is int ? r : null)) {
+        case LinkEvent.dropped:
+          _stopTimers();
+          ip = null;
+          final err = (st['error'] as String?) ?? '';
+          _set(VpnPhase.disconnected, err.isEmpty ? Msg.none : Msg.raw, err);
+        case LinkEvent.reconnecting:
+          ping = null;
+          _detail(Msg.reconnecting);
+        case LinkEvent.reconnected:
+          _detail(Msg.none);
+          // after a network change the core starts over on "auto" (url-test)
+          unawaited(_refreshIp());
+        case LinkEvent.none:
+          break;
       }
     });
   }
@@ -522,7 +672,8 @@ class VpnController extends ChangeNotifier {
     _watchdog?.cancel();
     _watchFails = 0;
     _watchdog = Timer.periodic(const Duration(seconds: 30), (_) async {
-      if (phase != VpnPhase.connected || _api == null) return;
+      // single-proxy chains (Aether modes) have nothing to fail over to
+      if (phase != VpnPhase.connected || _api == null || engine != Engine.mihomo || _link.reconnecting) return;
       final cur = await _api!.activeNode();
       if (cur == null) return;
       final d = await _api!.delay(cur, timeoutMs: 6000);

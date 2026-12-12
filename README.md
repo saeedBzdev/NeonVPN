@@ -1,6 +1,6 @@
 # Neon VPN
 
-A simple, lightweight VPN client for Android built on the [Mihomo](https://github.com/MetaCubeX/mihomo) core. Tap once: the app fetches public server lists, tests them, and connects to the best ones.
+A simple VPN client for Android built on the [Mihomo](https://github.com/MetaCubeX/mihomo) core, with [Aether](https://github.com/CluvexStudio/Aether) as a second engine (Cloudflare WARP over MASQUE, gool, Psiphon and Tor). Tap once: the app fetches public server lists, tests them, and connects to the best ones — or brings up the Aether mode you picked.
 
 <p align="center">
   <img src="docs/screenshots/home.jpg" width="270" alt="Home: connected">
@@ -14,7 +14,14 @@ A simple, lightweight VPN client for Android built on the [Mihomo](https://githu
 - VLESS (Reality / TLS / WS / gRPC / HTTPUpgrade / xhttp), VMess, Trojan, Shadowsocks, Hysteria2, TUIC, WireGuard / WARP
 - Server names pre-resolved over DoH (resists poisoned DNS), parallel tests, several healthy servers kept
 - Full-device TUN tunnel with live speed and data usage
-- English UI by default, Persian (RTL) selectable in Settings; neon / glass design, ~34 MB, arm64 only (Android 7.0+)
+- **2.0.0 — engines:** Mihomo (server lists) or Aether v2.5.0, always behind Mihomo:
+  - WARP: MASQUE over HTTP/3 or HTTP/2, or classic WireGuard
+  - gool: WireGuard inside MASQUE with a NAT64 exit (NL / GB / FI / US / off)
+  - Psiphon: inside WARP, WARP through Psiphon, or Psiphon only
+  - Tor: inside WARP, WARP through Tor, or Tor only, with bridges (obfs4 / webtunnel / snowflake via lyrebird)
+  - Aether settings: NAT64 exit, handshake via Psiphon (`--handshake-via`), MASQUE SNI, Tor bridges
+- **2.0.0:** smart reconnect on network changes, Quick Settings tile, per-app split tunneling, licences shown in the app
+- English UI by default, Persian (RTL) selectable in Settings; neon / glass design, arm64 only (Android 7.0+)
 
 ## Install
 
@@ -22,7 +29,11 @@ Download the APK from [Releases](https://github.com/saeedBzdev/NeonVPN/releases)
 
 ## Build
 
-GitHub Actions downloads the latest stable Mihomo release (SHA-256 verified), runs analysis and tests (including `mihomo -t`), builds and signs the arm64 APK. Flutter 3.50.1, JDK 17.
+GitHub Actions downloads Mihomo v1.19.34 and the official prebuilt Aether v2.5.0 release (Aether, psiphon-tunnel-core, lyrebird; all SHA-256 verified, nothing compiled from Rust), runs analysis, Flutter and Kotlin tests (including `mihomo -t`), builds and signs the arm64 APK (≤ 60,000,000 bytes). Flutter 3.50.3, JDK 17. Details: `cores/README.md`.
+
+## Licence
+
+Neon VPN is free software under the **GNU AGPL-3.0** (`LICENSE`). Bundled components and their licences (Aether AGPL-3.0, psiphon-tunnel-core GPL-3.0, lyrebird, Mihomo GPL-3.0, tun2socks BSD-3-Clause) are listed in `THIRD_PARTY_NOTICES.md` and in the app (Settings → Licence).
 
 ## Disclaimer
 
@@ -30,7 +41,7 @@ Servers come from free public lists and are not operated by the author; no guara
 
 ## Author
 
-Made by **saeedbzdev** · Telegram [@saeedbzdev](https://t.me/saeedbzdev)
+Made by **saeedbzdev** · Telegram channel: [t.me/neonappsupdate](https://t.me/neonappsupdate)
 
 ---
 
@@ -38,7 +49,7 @@ Made by **saeedbzdev** · Telegram [@saeedbzdev](https://t.me/saeedbzdev)
 
 # نئون وی‌پی‌ان (فارسی)
 
-یک کلاینت وی‌پی‌ان ساده و سبک برای اندروید، بر پایه‌ی هسته‌ی [Mihomo](https://github.com/MetaCubeX/mihomo). فقط یک دکمه بزن؛ برنامه خودش سرورها رو دانلود می‌کنه، تست می‌کنه و به بهترینشون وصل می‌شه.
+یک کلاینت وی‌پی‌ان ساده برای اندروید، بر پایه‌ی هسته‌ی [Mihomo](https://github.com/MetaCubeX/mihomo) و با هسته‌ی دوم [Aether](https://github.com/CluvexStudio/Aether) (وارپ کلودفلر، گول، سایفون و تور). فقط یک دکمه بزن؛ برنامه خودش سرورها رو دانلود می‌کنه، تست می‌کنه و به بهترینشون وصل می‌شه.
 
 ## ویژگی‌ها
 
@@ -48,7 +59,9 @@ Made by **saeedbzdev** · Telegram [@saeedbzdev](https://t.me/saeedbzdev)
 - **ضد فیلترینگ:** حل نام دامنه‌ی سرورها با DoH قبل از اتصال (در برابر DNS مسموم)، تست موازی سرورها و انتخاب چند سرور سالم.
 - **تونل کامل دستگاه (TUN)** با نمایش سرعت و حجم مصرفی.
 - **زبان:** پیش‌فرض انگلیسی، فارسی از تنظیمات قابل انتخاب؛ طراحی نئون و شیشه‌ای.
-- **سبک:** حدود ۳۴ مگابایت، فقط arm64.
+- **نسخه‌ی ۲٫۰٫۰ – هسته‌ها:** میهومو (لیست سرورها) یا اتر ۲٫۵٫۰: وارپ (HTTP/3، HTTP/2، WireGuard)، گول با خروجی NAT64، سایفون (درون وارپ، وارپ از سایفون، فقط سایفون) و تور (درون وارپ، وارپ از تور، فقط تور، با پل‌های obfs4 / webtunnel / snowflake).
+- **نسخه‌ی ۲٫۰٫۰:** اتصال دوباره‌ی هوشمند هنگام عوض شدن شبکه، کاشی تنظیمات سریع، تونل‌زنی جداگانه برای هر برنامه، نمایش مجوزها در برنامه.
+- فقط arm64.
 
 ## نصب
 
@@ -58,11 +71,11 @@ Made by **saeedbzdev** · Telegram [@saeedbzdev](https://t.me/saeedbzdev)
 
 ساخت نسخه‌ی نهایی با GitHub Actions انجام می‌شه (`.github/workflows/build.yml`):
 
-1. آخرین نسخه‌ی **پایدار** Mihomo رو از ریلیزهای رسمی دانلود و چک‌سام SHA-256 اون رو بررسی می‌کنه.
+1. Mihomo نسخه‌ی 1.19.34 و نسخه‌ی رسمی و آماده‌ی Aether 2.5.0 (به‌همراه psiphon-tunnel-core و lyrebird) رو دانلود و چک‌سام SHA-256 اون‌ها رو بررسی می‌کنه.
 2. `flutter analyze` و تست‌ها رو اجرا می‌کنه (شامل `mihomo -t` روی کانفیگ‌های ساخته‌شده).
 3. APK رو برای arm64 می‌سازه و با کلید انتشار امضا می‌کنه (کلید داخل Secrets مخزن است و هیچ‌وقت در گیت قرار نمی‌گیره).
 
-ابزارها: Flutter 3.50.1، JDK 17.
+ابزارها: Flutter 3.50.3، JDK 17.
 
 ## سلب مسئولیت
 
@@ -70,7 +83,7 @@ Made by **saeedbzdev** · Telegram [@saeedbzdev](https://t.me/saeedbzdev)
 
 ## سازنده
 
-ساخته شده توسط **saeedbzdev** — تلگرام: [@saeedbzdev](https://t.me/saeedbzdev)
+ساخته شده توسط **saeedbzdev** — کانال تلگرام: [t.me/neonappsupdate](https://t.me/neonappsupdate)
 
 </div>
 
@@ -79,4 +92,8 @@ Made by **saeedbzdev** · Telegram [@saeedbzdev](https://t.me/saeedbzdev)
 ## Third-party
 
 - [Mihomo](https://github.com/MetaCubeX/mihomo) (GPL-3.0), bundled as `libmihomo.so`, downloaded unmodified from its official releases at build time.
+- [Aether](https://github.com/CluvexStudio/Aether) v2.5.0 (AGPL-3.0), bundled as `libaether.so`, the author's official prebuilt release, unmodified.
+- [psiphon-tunnel-core](https://github.com/Psiphon-Labs/psiphon-tunnel-core) (GPL-3.0) and [lyrebird](https://gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/lyrebird) (BSD-3-Clause / GPL-3.0), bundled as `libpsiphon.so` / `liblyrebird.so` from the same Aether release.
 - [tun2socks](https://github.com/ambrop72/badvpn) (BSD-3-Clause), from the v2rayNG build.
+
+See `THIRD_PARTY_NOTICES.md` for the full list and licence texts.

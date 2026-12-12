@@ -11,7 +11,12 @@ import '../core/vpn_controller.dart';
 import '../l10n/strings.dart';
 import 'glass.dart';
 import 'globe.dart';
+import 'aether_settings.dart';
+import 'engine_icons.dart';
+import 'engine_picker.dart';
+import 'licence.dart';
 import 'maker.dart';
+import 'split_page.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key, required this.vpn, required this.lang});
@@ -53,7 +58,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   String _detailText(S s) {
     final p = vpn.phase;
     if (p == VpnPhase.disconnected && vpn.detail == Msg.none) return s.t('tapToConnect');
-    if (p == VpnPhase.connected) return s.t('via', kCoreLabel);
+    if (p == VpnPhase.connected) {
+      if (vpn.reconnecting || vpn.detail == Msg.reconnecting) return s.msg(Msg.reconnecting);
+      return s.t('via', vpn.coreLabel);
+    }
     return s.msg(vpn.detail, vpn.detailArg);
   }
 
@@ -179,12 +187,25 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                       ),
                     ),
                     const SizedBox(height: 12),
-                    // four connection methods, side by side in one glass card under the Connect button
-                    MethodRow(
-                      selected: vpn.method,
+                    // v2.0.0: connection engine (Mihomo, or Aether: WARP / gool / Psiphon / Tor)
+                    EngineRow(
+                      engines: vpn.engines,
+                      selected: vpn.engine,
+                      lastAether: vpn.lastAether,
                       enabled: p == VpnPhase.disconnected || p == VpnPhase.connected,
-                      onSelect: vpn.setMethod,
+                      onSelect: vpn.setEngine,
                     ),
+                    // four server lists of the Mihomo engine, side by side in one glass card
+                    // (no AnimatedSize here: the page is measured with IntrinsicHeight)
+                    if (vpn.engine.usesServerLists)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: MethodRow(
+                          selected: vpn.method,
+                          enabled: p == VpnPhase.disconnected || p == VpnPhase.connected,
+                          onSelect: vpn.setMethod,
+                        ),
+                      ),
                     const SizedBox(height: 12),
                     AnimatedSwitcher(
                       duration: const Duration(milliseconds: 500),
@@ -490,8 +511,28 @@ class SettingsSheet extends StatelessWidget {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 18),
+                    _SettingsRow(
+                      key: const Key('split-tunnel'),
+                      icon: Icons.call_split_rounded,
+                      title: s.t('splitTunnel'),
+                      value: _splitSummary(s),
+                      onTap: () => _openSplit(context),
+                    ),
+                    if (vpn.engines.any((e) => e.isAether)) ...[
+                      const SizedBox(height: 8),
+                      _SettingsRow(
+                        key: const Key('aether-settings'),
+                        leading: const GlassEngineIcon(EngineGlyph.aether, size: 22),
+                        icon: Icons.tune_rounded,
+                        title: s.t('aetherSettings'),
+                        onTap: () => showAetherSettings(context, vpn.aether, vpn.setAetherOptions),
+                      ),
+                    ],
+                    const SizedBox(height: 8),
+                    Text(s.t('tileHint'), style: const TextStyle(fontSize: 11.5, color: kInkFaint, height: 1.4)),
                     const SizedBox(height: 14),
+                    if (vpn.engine.usesServerLists)
                     Row(
                       children: [
                         Expanded(
@@ -514,7 +555,8 @@ class SettingsSheet extends StatelessWidget {
                       children: [
                         Expanded(
                           child: Text(
-                            '${s.t('version').replaceAll('{}', kAppVersion)} · $kCoreLabel v$kMihomoVersion',
+                            '${s.t('version').replaceAll('{}', kAppVersion)} · $kCoreLabel v$kMihomoVersion'
+                            '${vpn.engine == Engine.mihomo ? '' : ' · ${vpn.engine.label}'}',
                             key: const Key('core-version'),
                             style: const TextStyle(fontSize: 11.5, color: kInkFaint),
                           ),
@@ -533,7 +575,7 @@ class SettingsSheet extends StatelessWidget {
                             await Clipboard.setData(
                               ClipboardData(
                                 text:
-                                    'Neon VPN $kAppVersion · $kCoreLabel $kMihomoVersion\n'
+                                    'Neon VPN $kAppVersion · $kCoreLabel $kMihomoVersion · Aether $kAetherVersion · ${vpn.engine.id}\n'
                                     '${vpn.detail.name} ${vpn.detailArg}\n$log',
                               ),
                             );
@@ -543,6 +585,14 @@ class SettingsSheet extends StatelessWidget {
                       ],
                     ),
                     const SizedBox(height: 6),
+                    _SettingsRow(
+                      key: const Key('licence'),
+                      icon: Icons.gavel_rounded,
+                      title: s.t('licence'),
+                      value: 'AGPL-3.0',
+                      onTap: () => showLicenceSheet(context, vpn.openUrl),
+                    ),
+                    const SizedBox(height: 8),
                     GestureDetector(
                       key: const Key('about'),
                       behavior: HitTestBehavior.opaque,
@@ -558,11 +608,14 @@ class SettingsSheet extends StatelessWidget {
                           children: [
                             const Icon(Icons.info_outline_rounded, size: 19, color: kViolet),
                             const SizedBox(width: 10),
-                            Text(
-                              s.t('about'),
-                              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: kInk),
+                            Expanded(
+                              child: Text(
+                                s.t('about'),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: kInk),
+                              ),
                             ),
-                            const Spacer(),
                             const TelegramGlassIcon(size: 18),
                             const SizedBox(width: 6),
                             Text(kMakerId, style: const TextStyle(fontSize: 12, color: kInkSoft)),
@@ -589,6 +642,70 @@ class SettingsSheet extends StatelessWidget {
   Future<void> _setLang(AppLang l) async {
     await lang.set(l);
     await vpn.applyLanguage(S(l));
+  }
+
+  String _splitSummary(S s) {
+    final c = vpn.split;
+    return switch (c.effectiveMode) {
+      SplitMode.off => s.t('splitSummaryOff'),
+      SplitMode.include => s.t('splitSummaryInclude', c.apps.length),
+      SplitMode.exclude => s.t('splitSummaryExclude', c.apps.length),
+    };
+  }
+
+  void _openSplit(BuildContext context) {
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => SplitTunnelPage(
+        initial: vpn.split,
+        store: vpn.splitStore,
+        onSaved: vpn.setSplit,
+      ),
+    ));
+  }
+}
+
+/// A tappable settings row: icon, title, optional value, chevron (mirrored in RTL).
+class _SettingsRow extends StatelessWidget {
+  const _SettingsRow({super.key, required this.icon, required this.title, this.value, required this.onTap, this.leading});
+  final IconData icon;
+  final Widget? leading;
+  final String title;
+  final String? value;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = Strings.of(context);
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 12),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(16),
+          color: Colors.white.withValues(alpha: 0.55),
+          border: Border.all(color: kInk.withValues(alpha: 0.08)),
+        ),
+        child: Row(
+          children: [
+            leading ?? Icon(icon, size: 19, color: kViolet),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: kInk),
+              ),
+            ),
+            if (value != null)
+              Text(value!, style: const TextStyle(fontSize: 12, color: kInkSoft)),
+            const SizedBox(width: 4),
+            Icon(s.fa ? Icons.chevron_left_rounded : Icons.chevron_right_rounded, size: 20, color: kInkFaint),
+          ],
+        ),
+      ),
+    );
   }
 }
 

@@ -41,13 +41,13 @@ Future<void> _frames(WidgetTester t, [int ms = 800]) async {
 void main() {
   group('about info', () {
     test('version, maker and links', () {
-      expect(kAppVersion, '1.0.0');
-      expect(kAppBuild, 11);
+      expect(kAppVersion, '2.0.0');
+      expect(kAppBuild, 12);
       expect(File('pubspec.yaml').readAsStringSync(), contains('version: $kAppVersion+$kAppBuild'));
       expect(kMakerId, 'saeedbzdev');
-      expect(kTelegramUrl, 'https://t.me/saeedbzdev');
+      expect(kTelegramUrl, 'https://t.me/neonappsupdate');
       expect(kGithubUrl, 'https://github.com/saeedBzdev');
-      expect(linkLabel(kTelegramUrl), 't.me/saeedbzdev');
+      expect(linkLabel(kTelegramUrl), 't.me/neonappsupdate');
       expect(linkLabel(kGithubUrl), 'github.com/saeedBzdev');
     });
 
@@ -118,12 +118,12 @@ void main() {
     expect(find.descendant(of: find.byKey(const Key('about-sheet')), matching: find.text('نئون وی‌پی‌ان')),
         findsOneWidget);
     expect(find.text('Neon VPN'), findsOneWidget);
-    expect(find.text('نسخه‌ی 1.0.0'), findsOneWidget);
+    expect(find.text('نسخه‌ی 2.0.0'), findsOneWidget);
     expect(find.byKey(const Key('about-core')), findsOneWidget);
-    expect(find.text('کلاینت سبک و ساده‌ی VPN با هسته‌ی میهومو'), findsOneWidget);
+    expect(find.text('کلاینت سبک و ساده‌ی VPN با میهومو و اتر (وارپ، سایفون، تور)'), findsOneWidget);
     expect(find.text('saeedbzdev'), findsOneWidget);
     expect(find.text('github.com/saeedBzdev'), findsOneWidget);
-    expect(find.text('t.me/saeedbzdev'), findsOneWidget);
+    expect(find.text('t.me/neonappsupdate'), findsOneWidget);
     await t.tap(find.byKey(const Key('about-github')));
     await t.pump();
     await t.tap(find.byKey(const Key('about-telegram')));
@@ -144,8 +144,8 @@ void main() {
     await _frames(t);
     await t.tap(find.byKey(const Key('about')));
     await _frames(t, 1000);
-    expect(find.text('Neon VPN v1.0.0'), findsOneWidget);
-    expect(find.text('A simple VPN client with the Mihomo core'), findsOneWidget);
+    expect(find.text('Neon VPN v2.0.0'), findsOneWidget);
+    expect(find.text('A simple VPN client with Mihomo and Aether (WARP, Psiphon, Tor)'), findsOneWidget);
     expect(find.text('Mihomo v$kMihomoVersion'), findsOneWidget); // real bundled core version
     expect(find.textContaining('sing-box'), findsNothing);
     expect(find.text('Maker'), findsOneWidget);

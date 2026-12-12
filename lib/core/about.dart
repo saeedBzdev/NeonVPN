@@ -1,16 +1,18 @@
-// About / maker info (v2.2.0). The maker's GitHub and Telegram ids are the same: saeedbzdev.
-const String kAppVersion = '1.0.0';
-const int kAppBuild = 11;
+// About / maker info: maker id (GitHub) and the Neon apps Telegram channel.
+const String kAppVersion = '2.0.0';
+const int kAppBuild = 12;
 
 /// Bundled Mihomo core version. CI resolves the latest stable Mihomo release, bundles it and passes
 /// its version with `--dart-define=MIHOMO_VERSION=x.y.z`; local builds/tests use the default
 /// (the version in cores/SHA256SUMS).
 const String kMihomoVersion = String.fromEnvironment('MIHOMO_VERSION', defaultValue: '1.19.34');
 
-/// Mihomo is the only core since v2.3.1+10 (sing-box was removed).
+/// Mihomo is always the front core; v2.0.0 adds Aether (WARP, gool, Psiphon, Tor) behind it.
 const String kCoreLabel = 'Mihomo';
 const String kMakerId = 'saeedbzdev';
-const String kTelegramUrl = 'https://t.me/saeedbzdev';
+const String kTelegramUrl = 'https://t.me/neonappsupdate';
+/// Bundled Aether release (CluvexStudio/Aether, official prebuilt).
+const String kAetherVersion = '2.5.0';
 const String kGithubUrl = 'https://github.com/saeedBzdev';
 
 /// Display forms of the links (no scheme).

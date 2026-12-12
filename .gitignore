@@ -17,6 +17,8 @@ out/
 
 # Android
 android/.gradle/
+android/.kotlin/
+.kotlin/
 android/local.properties
 android/app/build/
 android/**/GeneratedPluginRegistrant.java
@@ -25,6 +27,11 @@ android/**/GeneratedPluginRegistrant.java
 # Mihomo core: downloaded by the workflow (latest stable release, checksum-verified)
 android/app/src/main/jniLibs/arm64-v8a/libmihomo.so
 android/app/src/main/jniLibs/arm64-v8a/libsingbox.so
+# Aether 2.5.0 (+ psiphon-tunnel-core, lyrebird): official prebuilt release, downloaded and
+# sha256-verified by the workflow
+android/app/src/main/jniLibs/arm64-v8a/libaether.so
+android/app/src/main/jniLibs/arm64-v8a/libpsiphon.so
+android/app/src/main/jniLibs/arm64-v8a/liblyrebird.so
 
 # Signing material - never commit
 key.properties
