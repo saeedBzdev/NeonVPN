@@ -3,8 +3,8 @@
 A simple VPN client for Android built on the [Mihomo](https://github.com/MetaCubeX/mihomo) core, with [Aether](https://github.com/CluvexStudio/Aether) as a second engine (Cloudflare WARP over MASQUE, gool, Psiphon and Tor). Tap once: the app fetches public server lists, tests them, and connects to the best ones — or brings up the Aether mode you picked.
 
 <p align="center">
-  <img src="docs/screenshots/home.jpg" width="270" alt="Home: connected">
-  <img src="docs/screenshots/settings.jpg" width="270" alt="Settings">
+  <img src="docs/screenshots/home.jpg" width="270" alt="Home: engine picker (Mihomo / Aether)">
+  <img src="docs/screenshots/split.jpg" width="270" alt="Per-app split tunneling">
 </p>
 
 ## Features
