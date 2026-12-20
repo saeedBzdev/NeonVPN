@@ -110,6 +110,10 @@ class VpnController extends ChangeNotifier {
   /// Server the OpenVPN engine is using (from the native status), null when unknown.
   OvpnServer? ovpnActive;
 
+  /// Download speed (bytes/s) the OpenVPN engine measured for [ovpnActive] in its background
+  /// speed check, null until measured.
+  int? ovpnSpeed;
+
   /// Per-app split tunneling settings (native prefs).
   final SplitStore splitStore;
   SplitConfig split = SplitConfig.none;
@@ -697,8 +701,19 @@ class VpnController extends ChangeNotifier {
       final r = st['reconnects'];
       if (engine.isOpenVpn) {
         final a = ovpn.byId(st['auxActive'] as String?);
+        final sp = st['auxSpeed'] is int && (st['auxSpeed'] as int) > 0 ? st['auxSpeed'] as int : null;
         if (a != null && a.id != ovpnActive?.id) {
+          // the engine moved to another server (faster one, or failover): new exit IP and ping
+          final moved = ovpnActive != null;
           ovpnActive = a;
+          ovpnSpeed = sp;
+          if (moved) {
+            ping = null;
+            unawaited(_refreshIp());
+          }
+          notifyListeners();
+        } else if (sp != ovpnSpeed) {
+          ovpnSpeed = sp;
           notifyListeners();
         }
       }
@@ -827,6 +842,7 @@ class VpnController extends ChangeNotifier {
 
   void _stopTimers() {
     ovpnActive = null;
+    ovpnSpeed = null;
     _poll?.cancel();
     _watchdog?.cancel();
     _trafficTimer?.cancel();

@@ -193,7 +193,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                       selected: vpn.engine,
                       lastAether: vpn.lastAether,
                       detail: vpn.engine.isOpenVpn && connected && vpn.ovpnActive != null
-                          ? s.t('ovpnActive', vpn.ovpnActive!.label)
+                          ? s.t('ovpnActive', vpn.ovpnActive!.label) +
+                              (vpn.ovpnSpeed != null ? ' · ${s.t('ovpnSpeed', formatSpeed(vpn.ovpnSpeed!))}' : '')
                           : null,
                       enabled: p == VpnPhase.disconnected || p == VpnPhase.connected,
                       onSelect: vpn.setEngine,

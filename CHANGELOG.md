@@ -2,11 +2,14 @@
 
 ## [2.1.0] - 2026-12-20
 
-Version 2.1.0 (build 13).
+Version 2.1.0 (build 14).
 
 - **New engine: OpenVPN.** A third engine next to Mihomo and Aether, connecting to the free public servers of the VPN Gate project (University of Tsukuba).
   - Server list updated automatically every 30 minutes while the app is open, and on connect when older. Sources, in order: the session-verified pool of GeorgeXie2333/vpngate-list-mirror (GitHub, then the jsDelivr CDNs), its latest VPN Gate snapshot, 0x1381/ovpn-pipeline, and the official VPN Gate API. The last good list is kept for offline starts.
-  - Connect tries 16 servers, four at a time, TCP port 443 first, and uses the first one that really carries traffic; the others stay as spares. When the tunnel stalls the engine moves to a spare on its own; if every spare fails, the app reconnects with a fresh list.
+  - Connect tries 16 servers, four at a time, TCP port 443 first, and uses the first one that really carries traffic, so you are online quickly; the others stay as spares. When the tunnel stalls the engine moves to a spare on its own; if every spare fails, the app reconnects with a fresh list.
+  - **Fastest server, in the background.** Once connected, the engine checks 10 spare servers (real VPN sessions, started a little apart, at most two per /24 network) with a small download each (256 KB or 4 seconds, one after another, about 3 MB in total) and measures their latency. It moves to the fastest only when it is clearly faster than the current server (at least 30 % and 32 KB/s more, and at least 64 KB/s): new connections go to the new server at once, open ones finish on the old one, and the tunnel never goes down. The measured order becomes the order of the spares. The check runs again 15 seconds after a failover and every 20 minutes while connected.
+  - The engine card shows the server in use and its measured speed.
+  - Faster name lookups inside the tunnel: two DNS servers asked at once, lost answers asked again quickly, answers cached.
   - VPN Gate servers: TCP and UDP, AES-128-CBC with SHA1 (with a data-ciphers fallback for other configs), the shared vpn / vpn login.
   - Configs are treated as data: only plain client settings are kept; scripts, plugins, management, file and route directives are removed before use.
   - Built from source in this repository (`cores/ovpn`, libovpn.so, about 3.5 MB in the APK): ooni/minivpn (GPL-3.0-or-later) with small fixes for VPN Gate / SoftEther servers, and the gVisor userspace network stack. Mihomo stays the front core, exactly as with Aether.
@@ -14,7 +17,7 @@ Version 2.1.0 (build 13).
 - Mihomo, Aether and all existing methods behave as in 2.0.0.
 - Licences: new components and the server-list sources are listed in Settings → Licence and THIRD_PARTY_NOTICES.md.
 
-**فارسی:** نسخه‌ی ۲٫۱٫۰: هسته‌ی سوم OpenVPN کنار میهومو و اتر، با سرورهای رایگان و عمومی وی‌پی‌ان گیت. لیست سرورها هر ۳۰ دقیقه خودکار به‌روز می‌شه (با چند منبع پشتیبان و نگه‌داشتن آخرین لیست سالم)؛ موقع اتصال ۱۶ سرور (اول TCP پورت ۴۴۳) چهارتا چهارتا تست می‌شن و اولین سروری که واقعاً ترافیک رد کنه انتخاب می‌شه و بقیه ذخیره می‌مونن؛ اگه اتصال گیر کنه خودکار به سرور بعدی می‌ره. کانفیگ‌ها قبل از استفاده پاک‌سازی می‌شن و دستورهای خطرناک حذف می‌شن.
+**فارسی:** نسخه‌ی ۲٫۱٫۰: هسته‌ی سوم OpenVPN کنار میهومو و اتر، با سرورهای رایگان و عمومی وی‌پی‌ان گیت. لیست سرورها هر ۳۰ دقیقه خودکار به‌روز می‌شه (با چند منبع پشتیبان و نگه‌داشتن آخرین لیست سالم)؛ موقع اتصال ۱۶ سرور (اول TCP پورت ۴۴۳) چهارتا چهارتا تست می‌شن و اولین سروری که واقعاً ترافیک رد کنه انتخاب می‌شه تا سریع وصل بشی، و بقیه ذخیره می‌مونن؛ اگه اتصال گیر کنه خودکار به سرور بعدی می‌ره. بعد از اتصال، در پس‌زمینه سرعت ۱۰ سرور ذخیره با یه دانلود کوچیک (حدود ۲۵۶ کیلوبایت هر کدوم) سنجیده می‌شه و فقط اگه یکی به‌وضوح سریع‌تر باشه (دست‌کم ۳۰٪) بدون قطع شدن اتصال به اون می‌ره؛ این بررسی هر ۲۰ دقیقه و بعد از هر جابه‌جایی تکرار می‌شه. سرعت سرور فعلی کنار نام سرور نمایش داده می‌شه. کانفیگ‌ها قبل از استفاده پاک‌سازی می‌شن و دستورهای خطرناک حذف می‌شن.
 
 ## [2.0.0] - 2026-12-12
 

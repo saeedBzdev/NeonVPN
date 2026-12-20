@@ -116,6 +116,7 @@ class MainActivity : FlutterActivity() {
                         "engine" to NeonVpnService.engine,
                         "reconnects" to NeonVpnService.reconnects,
                         "auxActive" to NeonVpnService.auxActive,
+                        "auxSpeed" to NeonVpnService.auxSpeed,
                     ))
                     // Which engines this build ships (a build without the Aether binaries hides its modes).
                     "engines" -> result.success(Engines.ALL.filter { e ->

@@ -42,7 +42,7 @@ void main() {
   group('about info', () {
     test('version, maker and links', () {
       expect(kAppVersion, '2.1.0');
-      expect(kAppBuild, 13);
+      expect(kAppBuild, 14);
       expect(File('pubspec.yaml').readAsStringSync(), contains('version: $kAppVersion+$kAppBuild'));
       expect(kMakerId, 'saeedbzdev');
       expect(kTelegramUrl, 'https://t.me/neonappsupdate');

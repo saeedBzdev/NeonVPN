@@ -80,6 +80,8 @@ class NeonVpnService : VpnService() {
         @Volatile var reconnects: Int = 0
         /** OpenVPN engine: id of the server in use (from the engine's "active=" log line). */
         @Volatile var auxActive: String = ""
+        /** OpenVPN engine: measured speed (bytes/s) of that server, 0 = not measured yet. */
+        @Volatile var auxSpeed: Long = 0
         private val logLines = ArrayDeque<String>()
         @Volatile private var appCtx: Context? = null
 
@@ -273,6 +275,7 @@ class NeonVpnService : VpnService() {
         engine = eng
         reconnects = 0
         auxActive = ""
+        auxSpeed = 0
         coreName = if (eng == Engines.MIHOMO) CORE else "$eng+$CORE"
         prefs().edit().putString("last_core", CORE).putString("engine", eng).apply()
         if (!configFile(this).exists()) {
@@ -361,7 +364,8 @@ class NeonVpnService : VpnService() {
                 try {
                     p.inputStream.bufferedReader().forEachLine { line ->
                         if (Engines.auxReadyLine(eng, line)) auxReady = true
-                        Engines.openVpnActive(line)?.let { auxActive = it }
+                        Engines.openVpnActive(line)?.let { if (it != auxActive) auxSpeed = 0; auxActive = it }
+                        Engines.openVpnSpeed(line)?.let { auxSpeed = it }
                         log("$eng: ${stripAnsi(line)}")
                     }
                 } catch (_: Exception) {

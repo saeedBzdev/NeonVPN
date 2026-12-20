@@ -1,7 +1,7 @@
 name: neonvpn
 description: "Neon VPN - simple VPN client for Android (Mihomo, Aether and OpenVPN engines: WARP, gool, Psiphon, Tor, VPN Gate)"
 publish_to: 'none'
-version: 2.1.0+13
+version: 2.1.0+14
 
 environment:
   sdk: ^3.14.0

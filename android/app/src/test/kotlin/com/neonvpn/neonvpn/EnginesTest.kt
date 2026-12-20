@@ -157,5 +157,10 @@ class EnginesTest {
         assertEquals("219.100.37.6-tcp-443", Engines.openVpnActive("openvpn: active=219.100.37.6-tcp-443"))
         assertEquals(null, Engines.openVpnActive("openvpn: active=bad id"))
         assertEquals(null, Engines.openVpnActive("aether: active=x"))
+        // speed of the server in use, from the background speed check
+        assertEquals(187578L, Engines.openVpnSpeed("openvpn: speed=187578"))
+        assertEquals(null, Engines.openVpnSpeed("openvpn: speed=-1"))
+        assertEquals(null, Engines.openVpnSpeed("openvpn: speed check: JP 1.2.3.4 tcp/443 90 KB/s, 437 ms"))
+        assertEquals(null, Engines.openVpnSpeed("aether: speed=5"))
     }
 }

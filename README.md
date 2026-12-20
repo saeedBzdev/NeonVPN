@@ -20,7 +20,7 @@ A simple VPN client for Android built on the [Mihomo](https://github.com/MetaCub
   - Psiphon: inside WARP, WARP through Psiphon, or Psiphon only
   - Tor: inside WARP, WARP through Tor, or Tor only, with bridges (obfs4 / webtunnel / snowflake via lyrebird)
   - Aether settings: NAT64 exit, handshake via Psiphon (`--handshake-via`), MASQUE SNI, Tor bridges
-- **2.1.0 — OpenVPN engine:** free public VPN Gate servers, list updated every 30 minutes (GeorgeXie2333/vpngate-list-mirror verified pool via GitHub / jsDelivr, 0x1381/ovpn-pipeline, VPN Gate API as fallbacks); fastest working server picked (TCP 443 first) with spares and automatic switch when the tunnel stalls; configs sanitised before use. VPN Gate servers are run by volunteers: use end-to-end encryption (HTTPS) for anything sensitive.
+- **2.1.0 — OpenVPN engine:** free public VPN Gate servers, list updated every 30 minutes (GeorgeXie2333/vpngate-list-mirror verified pool via GitHub / jsDelivr, 0x1381/ovpn-pipeline, VPN Gate API as fallbacks); connects to the first working server (TCP 443 first), then speed-checks 10 spares in the background and moves to a clearly faster one without dropping the tunnel; spares and automatic switch when the tunnel stalls; configs sanitised before use. VPN Gate servers are run by volunteers: use end-to-end encryption (HTTPS) for anything sensitive.
 - **2.0.0:** smart reconnect on network changes, Quick Settings tile, per-app split tunneling, licences shown in the app
 - English UI by default, Persian (RTL) selectable in Settings; neon / glass design, arm64 only (Android 7.0+)
 

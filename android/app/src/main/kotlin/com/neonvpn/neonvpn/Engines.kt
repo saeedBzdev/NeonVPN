@@ -24,6 +24,8 @@ import java.io.File
  * a patched ooni/minivpn + gVisor netstack) reads the VPN Gate candidates the app wrote to
  * files/openvpn/candidates.json, connects the fastest working one and serves the same local SOCKS5
  * exit ([AUX_PORT]); it switches to a spare server by itself when the tunnel stalls.
+ * v2.1.0 (build 14): once connected it also speed-checks spare servers in the background and moves new
+ * connections to a clearly faster one without closing the tunnel ("active=" / "speed=" log lines).
  */
 object Engines {
     const val MIHOMO = "mihomo"
@@ -222,6 +224,14 @@ object Engines {
     /** Id of the active server in an OpenVPN engine log line ("openvpn: active=<id>"), else null. */
     fun openVpnActive(line: String): String? =
         Regex("^openvpn: active=([A-Za-z0-9._:-]{1,120})$").find(line.trim())?.groupValues?.get(1)
+
+    /**
+     * Measured download speed (bytes/s) of the server in use, from the engine's background speed
+     * check ("openvpn: speed=<bytes/s>"; it follows the "active=" line of the server it belongs to),
+     * else null.
+     */
+    fun openVpnSpeed(line: String): Long? =
+        Regex("^openvpn: speed=(\\d{1,12})$").find(line.trim())?.groupValues?.get(1)?.toLongOrNull()
 
     /** Working directory of the second core. */
     fun auxWorkDir(engine: String, filesDir: File): File =

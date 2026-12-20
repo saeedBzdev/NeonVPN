@@ -1,6 +1,6 @@
 // About / maker info: maker id (GitHub) and the Neon apps Telegram channel.
 const String kAppVersion = '2.1.0';
-const int kAppBuild = 13;
+const int kAppBuild = 14;
 
 /// Bundled Mihomo core version. CI resolves the latest stable Mihomo release, bundles it and passes
 /// its version with `--dart-define=MIHOMO_VERSION=x.y.z`; local builds/tests use the default

@@ -77,4 +77,10 @@ How the app runs it (see `Engines.kt`): `libovpn.so --candidates <files>/openvpn
 (sanitised VPN Gate configs, best first). The engine connects up to four at a time, keeps the first
 whose tunnel carries a TCP handshake to 1.1.1.1 / 8.8.8.8 / 9.9.9.9:443, serves SOCKS5 on the bind
 address, sends OpenVPN keepalive pings, probes the tunnel every 10 s when idle and switches to a
-spare server when it stalls. Log lines: `openvpn: active=<id>`, `openvpn: tunnel validated`.
+spare server when it stalls. Once connected it speed-checks up to 10 spares in the background
+(`bestpick.go`: real sessions, staggered, at most two per /24, 256 KB / 4 s download each, measured
+one at a time) 15 s after a connect or failover and every 20 min, and moves new connections to a
+spare only when it is clearly faster (>= 30 % and >= 32 KB/s more, >= 64 KB/s); open connections
+finish on the previous server. Flags: `--best-pick N` (0 = off), `--best-every`, `--best-first`,
+`--best-bytes`, `--best-time`. Log lines: `openvpn: active=<id>`, `openvpn: speed=<bytes/s>` (of the
+active server), `openvpn: tunnel validated`.

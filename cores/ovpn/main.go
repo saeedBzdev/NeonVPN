@@ -12,6 +12,9 @@
 // OpenVPN session ends) it switches to the next working candidate (the current server is retried
 // first) without closing the SOCKS5 port. When every candidate fails it exits with status 2.
 //
+// Once connected it speed-checks spare servers in the background and moves new connections to a
+// clearly faster one (bestpick.go); the measured order is the failover order.
+//
 // Log lines the app waits for: "tunnel validated" and "socks5 server listening".
 package main
 
@@ -39,7 +42,7 @@ import (
 	"golang.zx2c4.com/wireguard/tun/netstack"
 )
 
-var version = "1.0.0"
+var version = "1.1.0"
 
 var debugPackets = os.Getenv("NEON_OVPN_DEBUG_PACKETS") == "1"
 
@@ -63,6 +66,12 @@ type options struct {
 	probeEvery   time.Duration
 	prefer       string
 	verbose      bool
+	// background best-server pick
+	bestN     int
+	bestEvery time.Duration
+	bestFirst time.Duration
+	bestBytes int64
+	bestTime  time.Duration
 }
 
 // session is one live OpenVPN tunnel with its userspace network stack.
@@ -77,6 +86,17 @@ type session struct {
 	dead   chan struct{}
 	once   sync.Once
 	took   time.Duration
+	conns  atomic.Int32 // open SOCKS5 connections through this session
+	dns    dnsCache
+}
+
+func (s *session) isDead() bool {
+	select {
+	case <-s.dead:
+		return true
+	default:
+		return false
+	}
 }
 
 func (s *session) close() {
@@ -126,6 +146,11 @@ func main() {
 	flag.DurationVar(&o.probeEvery, "probe-every", 10*time.Second, "watchdog interval")
 	flag.StringVar(&o.prefer, "prefer", "", "id of a candidate to try first (the one that worked last)")
 	flag.BoolVar(&o.verbose, "v", false, "verbose minivpn log")
+	flag.IntVar(&o.bestN, "best-pick", 10, "spare servers speed-checked in the background (0 = off)")
+	flag.DurationVar(&o.bestEvery, "best-every", 20*time.Minute, "interval of the background speed check")
+	flag.DurationVar(&o.bestFirst, "best-first", 15*time.Second, "first background speed check after a connect")
+	flag.Int64Var(&o.bestBytes, "best-bytes", 256*1024, "bytes downloaded per server in the speed check")
+	flag.DurationVar(&o.bestTime, "best-time", 4*time.Second, "time limit of one speed download")
 	showVersion := flag.Bool("version", false, "print version")
 	flag.Parse()
 	if *showVersion {
@@ -232,13 +257,14 @@ func run(o options, cands []Candidate) int {
 		os.Exit(0)
 	}()
 
-	var cur atomic.Pointer[session]
+	e := &engine{o: o, list: list, swapped: make(chan struct{}, 1)}
 	first, rest := connectRound(ctx, o, list)
 	if first == nil {
 		logf("error: no server answered")
 		return 2
 	}
-	cur.Store(first)
+	e.cur.Store(first)
+	e.rest = rest
 	announce(first)
 
 	ln, err := net.Listen("tcp", o.bind)
@@ -248,21 +274,37 @@ func run(o options, cands []Candidate) int {
 	}
 	defer ln.Close()
 	logf("socks5 server listening on %s", o.bind)
-	go serveSocks(ctx, ln, func() *session { return cur.Load() })
+	go serveSocks(ctx, ln, func() *session { return e.cur.Load() })
 
 	failovers := 0
+	pickDelay := o.bestFirst
 	for {
-		s := cur.Load()
-		reason := watch(ctx, o, s)
+		s := e.cur.Load()
+		pctx, pcancel := context.WithCancel(ctx)
+		go e.picker(pctx, s, pickDelay)
+		reason := watch(ctx, o, s, e.swapped)
 		if ctx.Err() != nil {
+			pcancel()
 			s.close()
 			return 0
 		}
+		e.mu.Lock()
+		if reason == "switched" || e.cur.Load() != s {
+			// the picker moved to a faster server; it goes on measuring from there
+			e.mu.Unlock()
+			pcancel()
+			pickDelay = o.bestEvery
+			continue
+		}
+		e.failing = true
+		rest = append([]*prepared(nil), e.rest...)
+		e.mu.Unlock()
+		pcancel() // stops a running speed check; its sessions close themselves
 		failovers++
 		logf("tunnel to %s stalled (%s), switching (#%d)", s.cand.Label, reason, failovers)
 		s.close()
 		// Current server first (a dropped TCP link or an expired key often just needs a new
-		// session), then the spares in their order, then the rest of the list.
+		// session), then the spares in their order (fastest first once measured), then the rest.
 		order := []*prepared{findPrepared(list, s.cand.ID)}
 		order = append(order, rest...)
 		for _, p := range list {
@@ -278,9 +320,18 @@ func run(o options, cands []Candidate) int {
 			logf("error: no server answered after the tunnel stalled")
 			return 2
 		}
-		rest = r
-		cur.Store(next)
+		e.mu.Lock()
+		e.rest = r
+		e.cur.Store(next)
+		e.failing = false
+		select {
+		case <-e.swapped:
+		default:
+		}
+		e.mu.Unlock()
 		announce(next)
+		// after a failover, look for the fastest server again soon
+		pickDelay = o.bestFirst
 	}
 }
 
@@ -608,7 +659,7 @@ func probe(ctx context.Context, s *session) error {
 // watch returns when the session should be replaced (or ctx ends). Every [options.probeEvery]:
 // if nothing came back from the server for a while, probe; two failed probes in a row = stalled.
 // The probes also keep an idle session alive (servers drop clients that send nothing).
-func watch(ctx context.Context, o options, s *session) string {
+func watch(ctx context.Context, o options, s *session, swapped <-chan struct{}) string {
 	t := time.NewTicker(o.probeEvery)
 	defer t.Stop()
 	fails := 0
@@ -618,6 +669,8 @@ func watch(ctx context.Context, o options, s *session) string {
 			return "stopped"
 		case <-s.dead:
 			return "session closed"
+		case <-swapped:
+			return "switched"
 		case <-t.C:
 		}
 		idle := time.Since(time.Unix(0, s.lastRx.Load()))
@@ -693,8 +746,10 @@ func handleSocks(ctx context.Context, c net.Conn, cur func() *session) {
 		_, _ = c.Write([]byte{5, 1, 0, 1, 0, 0, 0, 0, 0, 0})
 		return
 	}
+	s.conns.Add(1)
+	defer s.conns.Add(-1)
 	dctx, cancel := context.WithTimeout(ctx, 15*time.Second)
-	up, err := s.net.DialContext(dctx, "tcp", net.JoinHostPort(host, fmt.Sprint(port)))
+	up, err := s.dial(dctx, "tcp", net.JoinHostPort(host, fmt.Sprint(port)))
 	cancel()
 	if err != nil {
 		code := byte(5) // connection refused
