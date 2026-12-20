@@ -192,6 +192,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                       engines: vpn.engines,
                       selected: vpn.engine,
                       lastAether: vpn.lastAether,
+                      detail: vpn.engine.isOpenVpn && connected && vpn.ovpnActive != null
+                          ? s.t('ovpnActive', vpn.ovpnActive!.label)
+                          : null,
                       enabled: p == VpnPhase.disconnected || p == VpnPhase.connected,
                       onSelect: vpn.setEngine,
                     ),
@@ -550,6 +553,25 @@ class SettingsSheet extends StatelessWidget {
                         ),
                       ],
                     ),
+                    if (vpn.engine.isOpenVpn)
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              '${s.t('ovpnServers', vpn.ovpn.servers.length)}\n${s.t('updated').replaceAll('{}', s.ago(vpn.ovpn.updatedAt))}',
+                              key: const Key('ovpn-servers'),
+                              style: const TextStyle(fontSize: 12.5, height: 1.6, color: kInkSoft),
+                            ),
+                          ),
+                          TextButton(
+                            key: const Key('update-ovpn'),
+                            onPressed: vpn.ovpn.refreshing ? null : vpn.refreshOpenVpn,
+                            child: vpn.ovpn.refreshing
+                                ? const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                                : Text(s.t('update')),
+                          ),
+                        ],
+                      ),
                     const SizedBox(height: 2),
                     Row(
                       children: [

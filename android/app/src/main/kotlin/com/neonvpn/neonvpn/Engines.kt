@@ -19,6 +19,11 @@ import java.io.File
  * the Psiphon / Tor exit on --psiphon-bind / --tor-bind; the latter is the one mihomo must use, so it
  * gets [AUX_PORT] and --bind moves to [AUX_SIDE_PORT]. In the "reverse" modes the WARP exit (--bind)
  * is wanted and the Psiphon / Tor proxy listens on [AUX_SIDE_PORT].
+ *
+ * v2.1.0: OpenVPN is a third engine, separate from Aether: libovpn.so (cores/ovpn, built from source:
+ * a patched ooni/minivpn + gVisor netstack) reads the VPN Gate candidates the app wrote to
+ * files/openvpn/candidates.json, connects the fastest working one and serves the same local SOCKS5
+ * exit ([AUX_PORT]); it switches to a spare server by itself when the tunnel stalls.
  */
 object Engines {
     const val MIHOMO = "mihomo"
@@ -32,17 +37,19 @@ object Engines {
     const val TOR_INSIDE = "tor_inside"
     const val TOR_REVERSE = "tor_reverse"
     const val TOR_ONLY = "tor_only"
+    const val OPENVPN = "openvpn"
 
     val AETHER_MODES = listOf(
         WARP_H3, WARP_H2, WIREGUARD, GOOL,
         PSIPHON_INSIDE, PSIPHON_REVERSE, PSIPHON_ONLY,
         TOR_INSIDE, TOR_REVERSE, TOR_ONLY,
     )
-    val ALL = listOf(MIHOMO) + AETHER_MODES
+    val ALL = listOf(MIHOMO) + AETHER_MODES + OPENVPN
 
     const val AETHER_BIN = "libaether.so"
     const val PSIPHON_BIN = "libpsiphon.so"
     const val LYREBIRD_BIN = "liblyrebird.so"
+    const val OVPN_BIN = "libovpn.so"
 
     /** Local SOCKS5 port of the exit mihomo chains to. */
     const val AUX_PORT = 10818
@@ -62,9 +69,11 @@ object Engines {
     fun isAether(engine: String): Boolean = engine in AETHER_MODES
     fun isPsiphon(engine: String): Boolean = engine.startsWith("psiphon_")
     fun isTor(engine: String): Boolean = engine.startsWith("tor_")
+    fun isOpenVpn(engine: String): Boolean = engine == OPENVPN
 
     /** Binaries an engine needs in nativeLibraryDir (empty for mihomo-only). */
     fun requiredBinaries(engine: String): List<String> = when {
+        isOpenVpn(engine) -> listOf(OVPN_BIN)
         !isAether(engine) -> emptyList()
         isPsiphon(engine) -> listOf(AETHER_BIN, PSIPHON_BIN)
         engine == TOR_REVERSE || engine == TOR_ONLY -> listOf(AETHER_BIN, LYREBIRD_BIN)
@@ -72,13 +81,19 @@ object Engines {
     }
 
     /** Executable (in nativeLibraryDir) of the second core, null for mihomo-only. */
-    fun auxBinary(engine: String): String? = if (isAether(engine)) AETHER_BIN else null
+    fun auxBinary(engine: String): String? = when {
+        isAether(engine) -> AETHER_BIN
+        isOpenVpn(engine) -> OVPN_BIN
+        else -> null
+    }
 
     /** How long the second core may take until its exit works (Tor / Psiphon bootstrap slowly). */
     fun auxStartTimeoutMs(engine: String): Long = when {
         isTor(engine) -> 240_000
         isPsiphon(engine) -> 150_000
         isAether(engine) -> 90_000
+        // up to 4 servers at a time, 20 s handshake each, plus one retry round
+        isOpenVpn(engine) -> 120_000
         else -> 15_000
     }
 
@@ -123,6 +138,7 @@ object Engines {
      * reuse the gateway that worked last instead of scanning again.
      */
     fun auxArgs(engine: String, opts: Options, filesDir: File, nativeDir: String, quick: Boolean): List<String> {
+        if (isOpenVpn(engine)) return openVpnArgs(filesDir, nativeDir, null)
         if (!isAether(engine)) return emptyList()
         val o = opts.normalized()
         val dir = aetherDir(filesDir)
@@ -184,13 +200,38 @@ object Engines {
 
     fun aetherDir(filesDir: File): File = File(filesDir, "aether")
 
+    fun openVpnDir(filesDir: File): File = File(filesDir, "openvpn")
+
+    fun openVpnCandidates(filesDir: File): File = File(openVpnDir(filesDir), "candidates.json")
+
+    /**
+     * OpenVPN engine command line. [prefer] = id of the server that worked last (after a network
+     * change it is tried first).
+     */
+    fun openVpnArgs(filesDir: File, nativeDir: String, prefer: String?): List<String> {
+        val a = mutableListOf(
+            "$nativeDir/$OVPN_BIN",
+            "--candidates", openVpnCandidates(filesDir).path,
+            "--dir", openVpnDir(filesDir).path,
+            "--bind", "127.0.0.1:$AUX_PORT",
+        )
+        if (!prefer.isNullOrBlank() && Regex("^[A-Za-z0-9._:-]{1,120}$").matches(prefer)) a += listOf("--prefer", prefer)
+        return a
+    }
+
+    /** Id of the active server in an OpenVPN engine log line ("openvpn: active=<id>"), else null. */
+    fun openVpnActive(line: String): String? =
+        Regex("^openvpn: active=([A-Za-z0-9._:-]{1,120})$").find(line.trim())?.groupValues?.get(1)
+
     /** Working directory of the second core. */
-    fun auxWorkDir(engine: String, filesDir: File): File = aetherDir(filesDir)
+    fun auxWorkDir(engine: String, filesDir: File): File =
+        if (isOpenVpn(engine)) openVpnDir(filesDir) else aetherDir(filesDir)
 
     /** Log lines (Aether 2.5.0) that mean the exit mihomo uses is really ready. */
     fun auxReadyLine(engine: String, line: String): Boolean = when (engine) {
         PSIPHON_INSIDE, PSIPHON_ONLY -> line.contains("psiphon is ready")
         TOR_INSIDE, TOR_ONLY -> line.contains("tor is ready")
+        OPENVPN -> line.contains("openvpn: tunnel validated")
         else -> isAether(engine) && (line.contains("tunnel validated") || line.contains("socks5 server listening"))
     }
 }

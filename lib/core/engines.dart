@@ -5,12 +5,15 @@
 // psiphon-tunnel-core and lyrebird). The native service first starts Aether with a local SOCKS5 exit
 // ([kAuxPort]) and mihomo gets a "chain" config whose single proxy is that port. The command lines are
 // built on the Kotlin side (Engines.kt) so the Quick Settings tile can start the same mode.
+//
+// v2.1.0: OpenVPN is a third, separate engine (not an Aether mode): libovpn.so connects to public
+// VPN Gate servers (lib/core/openvpn.dart keeps the list) and serves the same local SOCKS5 exit.
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'configs.dart';
 
 /// Engine families shown as the top row of the picker (Aether's are grouped under it).
-enum EngineFamily { mihomo, warp, gool, psiphon, tor }
+enum EngineFamily { mihomo, warp, gool, psiphon, tor, openvpn }
 
 enum Engine {
   mihomo('mihomo', EngineFamily.mihomo),
@@ -23,7 +26,8 @@ enum Engine {
   psiphonOnly('psiphon_only', EngineFamily.psiphon),
   torInside('tor_inside', EngineFamily.tor),
   torReverse('tor_reverse', EngineFamily.tor),
-  torOnly('tor_only', EngineFamily.tor);
+  torOnly('tor_only', EngineFamily.tor),
+  openvpn('openvpn', EngineFamily.openvpn);
 
   const Engine(this.id, this.family);
 
@@ -45,6 +49,7 @@ const Map<EngineFamily, String> kFamilyLabels = {
   EngineFamily.gool: 'gool',
   EngineFamily.psiphon: 'Psiphon',
   EngineFamily.tor: 'Tor',
+  EngineFamily.openvpn: 'OpenVPN',
 };
 
 /// Engine from a stored / native id. Ids of earlier 2.0.0 builds: aether -> WARP (HTTP/3),
@@ -59,7 +64,11 @@ Engine engineFromName(String? name) => switch (name) {
 List<Engine> modesOf(EngineFamily f) => [for (final e in Engine.values) if (e.family == f) e];
 
 extension EngineX on Engine {
-  bool get isAether => this != Engine.mihomo;
+  /// A mode of Aether (WARP, gool, Psiphon, Tor).
+  bool get isAether => family != EngineFamily.mihomo && family != EngineFamily.openvpn;
+
+  /// The OpenVPN engine (VPN Gate servers).
+  bool get isOpenVpn => family == EngineFamily.openvpn;
 
   /// Short label of the mode inside its family ("HTTP/3", "Inside WARP", ...): a strings key.
   String get modeKey => 'mode_$id';
@@ -78,14 +87,24 @@ extension EngineX on Engine {
         EngineFamily.mihomo => const Duration(seconds: 20),
         EngineFamily.tor => const Duration(seconds: 250),
         EngineFamily.psiphon => const Duration(seconds: 160),
+        EngineFamily.openvpn => const Duration(seconds: 140),
         _ => const Duration(seconds: 100),
       };
 
   /// Delay-test timeout through the chain (Tor circuits are slow).
-  int get delayTimeoutMs => family == EngineFamily.tor ? 15000 : (family == EngineFamily.psiphon ? 12000 : 8000);
+  int get delayTimeoutMs => switch (family) {
+        EngineFamily.tor => 15000,
+        EngineFamily.psiphon => 12000,
+        EngineFamily.openvpn => 10000,
+        _ => 8000,
+      };
 
   /// Label shown as "via …" while connected.
-  String get coreLabel => this == Engine.mihomo ? 'Mihomo' : '$label · Aether · Mihomo';
+  String get coreLabel => switch (family) {
+        EngineFamily.mihomo => 'Mihomo',
+        EngineFamily.openvpn => 'OpenVPN · Mihomo',
+        _ => '$label · Aether · Mihomo',
+      };
 }
 
 /// User options of the Aether modes (Settings → Aether). Passed to the native side on connect; it
@@ -185,7 +204,7 @@ class AetherOptions {
   int get hashCode => Object.hash(nat64, handshakeVia, masqueSni, torBridges, torBridgeLine);
 }
 
-/// Mihomo config for the Aether modes: one SOCKS5 proxy (Aether's exit on 127.0.0.1:[kAuxPort]) as
+/// Mihomo config for the Aether modes and the OpenVPN engine: one SOCKS5 proxy (Aether's exit on 127.0.0.1:[kAuxPort]) as
 /// n0. DNS goes over DoH (port 443) through it, because Tor and Psiphon exits carry TCP only; UDP from apps is not relayed (QUIC falls back to TCP).
 String buildChainConfig({required String secret, String logLevel = 'warning'}) {
   final cfg = <String, dynamic>{

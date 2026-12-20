@@ -8,11 +8,12 @@
 //  * gool    - tunnel inside a tunnel: two nested rings with a path through them
 //  * psiphon - relay hops: three nodes on a curved path ending in an arrow
 //  * tor     - layered onion rings
+//  * openvpn - padlock on a tunnel ring (an original mark, not OpenVPN's logo)
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
-enum EngineGlyph { mihomo, aether, warp, gool, psiphon, tor }
+enum EngineGlyph { mihomo, aether, warp, gool, psiphon, tor, openvpn }
 
 /// Neon tints of the glyphs (picked to read on the white glass theme and on dark surfaces).
 const Map<EngineGlyph, Color> kGlyphTints = {
@@ -22,6 +23,7 @@ const Map<EngineGlyph, Color> kGlyphTints = {
   EngineGlyph.gool: Color(0xFF13A7C9),
   EngineGlyph.psiphon: Color(0xFF3E5BEA),
   EngineGlyph.tor: Color(0xFF7B5CE0),
+  EngineGlyph.openvpn: Color(0xFFD9467A),
 };
 
 class GlassEngineIcon extends StatelessWidget {
@@ -277,6 +279,24 @@ class GlassEnginePainter extends CustomPainter {
           _G(layer(0.085, 0.13, 0.63), width: 0.036, alpha: 0.65),
           _G(sprout, width: 0.045),
           _G(core, fill: true),
+        ];
+      case EngineGlyph.openvpn:
+        // a padlock inside an open tunnel ring
+        final ring = Path()
+          ..addArc(Rect.fromCircle(center: p(0.5, 0.5), radius: d * 0.30), math.pi * 0.62, math.pi * 1.76);
+        final shackle = Path()
+          ..moveTo(p(0.40, 0.50).dx, p(0.40, 0.50).dy)
+          ..lineTo(p(0.40, 0.41).dx, p(0.40, 0.41).dy)
+          ..arcToPoint(p(0.60, 0.41), radius: Radius.circular(d * 0.10))
+          ..lineTo(p(0.60, 0.50).dx, p(0.60, 0.50).dy);
+        final body = Path()
+          ..addRRect(RRect.fromRectAndRadius(
+              Rect.fromLTRB(p(0.33, 0.48).dx, p(0.33, 0.48).dy, p(0.67, 0.72).dx, p(0.67, 0.72).dy),
+              Radius.circular(d * 0.05)));
+        return [
+          _G(ring, width: 0.045, alpha: 0.7),
+          _G(shackle, width: 0.055),
+          _G(body, fill: true),
         ];
     }
   }

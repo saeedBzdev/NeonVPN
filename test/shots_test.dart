@@ -1,6 +1,7 @@
 // Store screenshots with fictional data only (1080x2400 @3x) when SHOTS_OUT is set:
 //   SHOTS_OUT=out flutter test test/shots_test.dart
-// -> shot1.png / shot1_fa.png (engine picker: Mihomo / Aether with WARP, gool, Psiphon, Tor), shot2.png (split
+// -> shot1.png / shot1_fa.png (engine picker: Mihomo / Aether with WARP, gool, Psiphon, Tor), shot3.png /
+//    shot3_fa.png (OpenVPN engine, v2.1.0), shot2.png (split
 //    tunneling list), icons_check.png (glass engine icons on light / dark, LTR / RTL, two sizes).
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -121,6 +122,29 @@ void main() {
     await _shot(t, 'shot1_fa.png');
     await t.pumpWidget(const SizedBox());
   }, skip: _out == null);
+
+  for (final lang in AppLang.values) {
+    testWidgets('shot3: OpenVPN engine (${lang.name})', (t) async {
+      await t.runAsync(_loadFonts);
+      view(t, const Size(1080, 2400));
+      SharedPreferences.setMockInitialValues({'engine': 'openvpn'});
+      const ch = MethodChannel('neonvpn/vpn');
+      t.binding.defaultBinaryMessenger.setMockMethodCallHandler(ch, (call) async {
+        if (call.method == 'status') return {'state': 'idle', 'error': '', 'core': ''};
+        return true;
+      });
+      final vpn = VpnController(
+          channel: ch, stores: [for (var m = 0; m < kMethodCount; m++) SubscriptionStore(m, 'http://127.0.0.1:1/x')]);
+      await t.pumpWidget(RepaintBoundary(
+          key: const Key('shot'), child: NeonApp(vpn: vpn, lang: LangController(lang), showSplash: false)));
+      await _frames(t, 10);
+      await t.runAsync(() => vpn.setEngine(Engine.openvpn));
+      await _frames(t, 15);
+      expect(vpn.engine, Engine.openvpn);
+      await _shot(t, lang == AppLang.en ? 'shot3.png' : 'shot3_fa.png');
+      await t.pumpWidget(const SizedBox());
+    }, skip: _out == null);
+  }
 
   testWidgets('shot2: split tunneling', (t) async {
     await t.runAsync(_loadFonts);

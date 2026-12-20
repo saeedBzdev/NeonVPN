@@ -1,5 +1,5 @@
-// v2.0.0 engine picker: Mihomo (server lists) or Aether, and for Aether its families (WARP, gool,
-// Psiphon, Tor) with their modes, as liquid-glass tiles with the glass engine icons. Follows the text
+// v2.0.0 engine picker: Mihomo (server lists), Aether or (v2.1.0) OpenVPN, and for Aether its families
+// (WARP, gool, Psiphon, Tor) with their modes, as liquid-glass tiles with the glass engine icons. Follows the text
 // direction (Row mirrors itself in RTL; the glyphs are not mirrored).
 import 'package:material_ui/material_ui.dart';
 
@@ -14,6 +14,7 @@ const Map<EngineFamily, EngineGlyph> kFamilyGlyphs = {
   EngineFamily.gool: EngineGlyph.gool,
   EngineFamily.psiphon: EngineGlyph.psiphon,
   EngineFamily.tor: EngineGlyph.tor,
+  EngineFamily.openvpn: EngineGlyph.openvpn,
 };
 
 class EngineRow extends StatelessWidget {
@@ -24,7 +25,11 @@ class EngineRow extends StatelessWidget {
     required this.onSelect,
     this.lastAether,
     this.enabled = true,
+    this.detail,
   });
+
+  /// Replaces the hint under the card (OpenVPN: the server in use).
+  final String? detail;
 
   /// Engines this build ships.
   final List<Engine> engines;
@@ -53,12 +58,15 @@ class EngineRow extends StatelessWidget {
     final s = Strings.of(context);
     final aether = _aether;
     final isAether = selected.isAether;
+    final hasOvpn = engines.contains(Engine.openvpn);
+    // three tiles on one row: a little tighter so the names fit a 360 dp phone
+    final three = hasOvpn && _aether.isNotEmpty;
     final families = [
       for (final f in EngineFamily.values)
         if (f != EngineFamily.mihomo && aether.any((e) => e.family == f)) f
     ];
     final modes = isAether ? [for (final e in modesOf(selected.family)) if (engines.contains(e)) e] : <Engine>[];
-    final accent = kGlyphTints[isAether ? kFamilyGlyphs[selected.family]! : EngineGlyph.mihomo]!;
+    final accent = kGlyphTints[kFamilyGlyphs[selected.family]!]!;
     return Semantics(
       label: s.t('connEngine'),
       child: ConstrainedBox(
@@ -84,7 +92,8 @@ class EngineRow extends StatelessWidget {
                             glyph: EngineGlyph.mihomo,
                             label: 'Mihomo',
                             horizontal: true,
-                            selected: !isAether,
+                            compact: three,
+                            selected: selected == Engine.mihomo,
                             onTap: () => _pick(Engine.mihomo),
                           ),
                         ),
@@ -96,9 +105,24 @@ class EngineRow extends StatelessWidget {
                               glyph: EngineGlyph.aether,
                               label: 'Aether',
                               horizontal: true,
+                              compact: three,
                               selected: isAether,
                               onTap: () => _pick(
                                   lastAether != null && engines.contains(lastAether) ? lastAether! : aether.first),
+                            ),
+                          ),
+                        ],
+                        if (hasOvpn) ...[
+                          const SizedBox(width: 5),
+                          Expanded(
+                            child: _PickTile(
+                              key: const Key('engine-openvpn'),
+                              glyph: EngineGlyph.openvpn,
+                              label: 'OpenVPN',
+                              horizontal: true,
+                              compact: three,
+                              selected: selected.isOpenVpn,
+                              onTap: () => _pick(Engine.openvpn),
                             ),
                           ),
                         ],
@@ -147,7 +171,7 @@ class EngineRow extends StatelessWidget {
               ),
               const SizedBox(height: 4),
               Text(
-                s.t('engineHint_${selected.id}'),
+                detail ?? s.t('engineHint_${selected.id}'),
                 key: const Key('engine-hint'),
                 textAlign: TextAlign.center,
                 style: const TextStyle(fontSize: 11.5, color: kInkFaint),
@@ -169,11 +193,15 @@ class _PickTile extends StatelessWidget {
     required this.selected,
     required this.onTap,
     this.horizontal = false,
+    this.compact = false,
   });
   final EngineGlyph glyph;
   final String label;
   final bool selected;
   final bool horizontal;
+
+  /// Three tiles in the row: smaller icon and gap so the name keeps its size on a 360 dp phone.
+  final bool compact;
   final VoidCallback onTap;
 
   @override
@@ -189,7 +217,7 @@ class _PickTile extends StatelessWidget {
           softWrap: false,
           textAlign: TextAlign.center,
           style: TextStyle(
-            fontSize: horizontal ? 13.5 : 12,
+            fontSize: horizontal ? (compact ? 13 : 13.5) : 12,
             height: 1.2,
             fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
             color: selected ? kInk : kInkSoft,
@@ -215,14 +243,14 @@ class _PickTile extends StatelessWidget {
                 shadow: selected,
                 tint: selected ? tint : null,
                 padding: horizontal
-                    ? const EdgeInsets.symmetric(horizontal: 8, vertical: 6)
+                    ? EdgeInsets.symmetric(horizontal: compact ? 5 : 8, vertical: 6)
                     : const EdgeInsets.symmetric(horizontal: 4, vertical: 7),
                 child: horizontal
                     ? Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          GlassEngineIcon(glyph, size: 26, active: selected),
-                          const SizedBox(width: 8),
+                          GlassEngineIcon(glyph, size: compact ? 22 : 26, active: selected),
+                          SizedBox(width: compact ? 5 : 8),
                           Flexible(child: text),
                         ],
                       )

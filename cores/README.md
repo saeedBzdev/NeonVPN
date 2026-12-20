@@ -1,7 +1,7 @@
 # Cores (arm64-v8a)
 
 None of the core executables except `libtun2socks.so` are stored in git; the build workflow
-downloads and verifies them. They are packaged as `lib*.so` so Android extracts them to
+downloads and verifies them, or (OpenVPN engine) builds them from source in `cores/ovpn`. They are packaged as `lib*.so` so Android extracts them to
 `nativeLibraryDir`, from where the service starts them as child processes.
 
 | File in the APK | What | Source (pinned in `.github/workflows/build.yml`) |
@@ -11,6 +11,7 @@ downloads and verifies them. They are packaged as `lib*.so` so Android extracts 
 | `libpsiphon.so` | psiphon-tunnel-core (for Aether's Psiphon modes and `--handshake-via`) | `pt/psiphon-tunnel-core` in the same archive |
 | `liblyrebird.so` | lyrebird pluggable transports (Tor bridges obfs4 / webtunnel / snowflake) | `pt/lyrebird` in the same archive |
 | `libtun2socks.so` | badvpn tun2socks (v2rayNG build) | committed as-is, checked against `SHA256SUMS` |
+| `libovpn.so` | OpenVPN engine (v2.1.0): `cores/ovpn`, our Go code + patched ooni/minivpn v0.0.7 + wireguard-go netstack | built in CI with Go 1.24.11 (`go vet`, `go test` first), compared with the reference build in `SHA256SUMS` |
 
 ## Aether v2.5.0 (official prebuilt, not built here)
 
@@ -56,3 +57,24 @@ Local setup (same files as CI):
     gunzip -c mihomo-android-arm64-v8-v$v.gz > android/app/src/main/jniLibs/arm64-v8a/libmihomo.so
 
 `SHA256SUMS` / `MIHOMO_VERSION` record the reference files used for local development and tests.
+
+## OpenVPN engine (`cores/ovpn`, v2.1.0)
+
+Built from source (nothing prebuilt is downloaded):
+
+    cd cores/ovpn
+    go test ./...
+    CGO_ENABLED=0 GOOS=android GOARCH=arm64 go build -trimpath -buildvcs=false \
+      -ldflags="-s -w -buildid=" -o ../../android/app/src/main/jniLibs/arm64-v8a/libovpn.so .
+
+The build is reproducible: the reference sha-256 in `SHA256SUMS` comes from this command with
+Go 1.24.11. `third_party/minivpn` is ooni/minivpn v0.0.7 (GPL-3.0-or-later) with the fixes listed
+in its `PATCHES.md` (VPN Gate / SoftEther servers: intermediate certificates, P_DATA_V1 without
+peer-id, fail fast on auth errors, close on server hang-up).
+
+How the app runs it (see `Engines.kt`): `libovpn.so --candidates <files>/openvpn/candidates.json
+--dir <files>/openvpn --bind 127.0.0.1:10818 [--prefer <id>]`. The app writes the candidates
+(sanitised VPN Gate configs, best first). The engine connects up to four at a time, keeps the first
+whose tunnel carries a TCP handshake to 1.1.1.1 / 8.8.8.8 / 9.9.9.9:443, serves SOCKS5 on the bind
+address, sends OpenVPN keepalive pings, probes the tunnel every 10 s when idle and switches to a
+spare server when it stalls. Log lines: `openvpn: active=<id>`, `openvpn: tunnel validated`.

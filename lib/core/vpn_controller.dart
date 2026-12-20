@@ -12,12 +12,14 @@ import 'configs.dart';
 import 'engines.dart';
 import 'links.dart';
 import 'net.dart';
+import 'openvpn.dart';
 import 'reconnect.dart';
 import 'split.dart';
 import 'subscription.dart';
 
 export 'about.dart' show kMihomoVersion, kCoreLabel;
 export 'engines.dart' show Engine, EngineX, EngineFamily, AetherOptions, modesOf;
+export 'openvpn.dart' show OpenVpnStore, OvpnServer;
 export 'split.dart' show SplitConfig, SplitMode, SplitStore, AppEntry;
 
 enum VpnPhase { disconnected, connecting, connected, disconnecting }
@@ -95,10 +97,18 @@ List<String> rankByDelay(Map<String, int?> delays) {
 }
 
 class VpnController extends ChangeNotifier {
-  VpnController({MethodChannel? channel, List<SubscriptionStore>? stores, SplitStore? split})
+  VpnController({MethodChannel? channel, List<SubscriptionStore>? stores, SplitStore? split, OpenVpnStore? openvpn})
       : _ch = channel ?? const MethodChannel('neonvpn/vpn'),
         subs = stores ?? [for (var m = 0; m < kMethodCount; m++) SubscriptionStore(m)],
-        splitStore = split ?? SplitStore(channel);
+        splitStore = split ?? SplitStore(channel),
+        ovpn = openvpn ?? OpenVpnStore();
+
+  /// VPN Gate servers of the OpenVPN engine (v2.1.0), refreshed every [kOvpnRefreshEvery].
+  final OpenVpnStore ovpn;
+  Timer? _ovpnTimer;
+
+  /// Server the OpenVPN engine is using (from the native status), null when unknown.
+  OvpnServer? ovpnActive;
 
   /// Per-app split tunneling settings (native prefs).
   final SplitStore splitStore;
@@ -212,7 +222,7 @@ class VpnController extends ChangeNotifier {
     lastAether = la == null ? null : engineFromName(la);
     if (lastAether == Engine.mihomo) lastAether = null;
     if (!engines.contains(engine)) engine = Engine.mihomo;
-    await Future.wait([for (final s in subs) s.loadCached()]);
+    await Future.wait([for (final s in subs) s.loadCached(), ovpn.loadCached()]);
     // A VPN session may still be running from before the UI was closed.
     final st = await _status();
     final secret = p.getString('api_secret');
@@ -229,6 +239,20 @@ class VpnController extends ChangeNotifier {
     }
     notifyListeners();
     unawaited(refreshSubscription());
+    // OpenVPN list: every 30 minutes while the app is open (and on connect when older).
+    _ovpnTimer?.cancel();
+    _ovpnTimer = Timer.periodic(const Duration(minutes: 5), (_) {
+      if (ovpn.stale) unawaited(refreshOpenVpn());
+    });
+  }
+
+  /// Refreshes the OpenVPN server list (sources with fallback; the cached list stays on failure).
+  Future<bool> refreshOpenVpn() async {
+    final f = ovpn.refresh();
+    notifyListeners();
+    final ok = await f.catchError((_) => false);
+    notifyListeners();
+    return ok;
   }
 
   /// Called on every app open / resume: refreshes ALL methods' subscriptions in parallel in the
@@ -252,6 +276,7 @@ class VpnController extends ChangeNotifier {
         notifyListeners();
       });
     }
+    if (ovpn.stale) unawaited(refreshOpenVpn());
     final all = Future.wait(_inflight.values.toList()).whenComplete(() {
       refreshing = false;
       _refreshing = null;
@@ -410,6 +435,10 @@ class VpnController extends ChangeNotifier {
       return;
     }
     if (_cancelled) return;
+    if (engine.isOpenVpn) {
+      await _connectOpenVpn();
+      return;
+    }
     if (engine != Engine.mihomo) {
       await _connectChain();
       return;
@@ -494,9 +523,28 @@ class VpnController extends ChangeNotifier {
     _startPing();
   }
 
-  /// Aether modes (WARP, gool, Psiphon, Tor): the native service starts Aether, then mihomo with a
-  /// chain config whose single proxy (n0) is Aether's SOCKS5 exit.
-  Future<void> _connectChain() async {
+  /// OpenVPN engine: a fresh-enough VPN Gate list, the best [kOvpnCandidates] servers handed to the
+  /// engine (it tests them 4 at a time, keeps the fastest working one and the rest as spares), then
+  /// the same chain as the Aether modes.
+  Future<void> _connectOpenVpn() async {
+    if (ovpn.servers.isEmpty || ovpn.stale) {
+      _detail(Msg.updatingServers);
+      await refreshOpenVpn().timeout(Duration(seconds: ovpn.servers.isEmpty ? 60 : 8), onTimeout: () => false);
+      if (_cancelled) return;
+    }
+    final picks = pickOvpnCandidates(ovpn.servers);
+    if (picks.isEmpty) {
+      _set(VpnPhase.disconnected, Msg.noServers);
+      return;
+    }
+    await _ch.invokeMethod('writeOpenVpnCandidates', {'json': candidatesJson(picks)});
+    if (_cancelled) return;
+    await _connectChain(starting: Msg.findingFastest);
+  }
+
+  /// Aether modes (WARP, gool, Psiphon, Tor) and OpenVPN: the native service starts the second core,
+  /// then mihomo with a chain config whose single proxy (n0) is its SOCKS5 exit.
+  Future<void> _connectChain({Msg? starting}) async {
     final e = engine;
     _session = const [];
     final secret = _randomSecret();
@@ -504,7 +552,7 @@ class VpnController extends ChangeNotifier {
     await p.setString('api_secret', secret);
     _api = ClashApi(secret, port: apiPort);
     await _ch.invokeMethod('writeConfig', {'core': 'mihomo', 'config': buildChainConfig(secret: secret)});
-    _detail(e.family == EngineFamily.tor ? Msg.startingTor : Msg.startingCore, e.label);
+    _detail(starting ?? (e.family == EngineFamily.tor ? Msg.startingTor : Msg.startingCore), e.label);
     await _ch.invokeMethod('start', {'core': 'mihomo', 'engine': e.id, ...aether.toArgs()});
     if (!await _waitNative({'core'}, e.startTimeout)) return;
     if (!await _waitApi()) {
@@ -647,6 +695,13 @@ class VpnController extends ChangeNotifier {
       final st = await _status();
       if (phase != VpnPhase.connected) return;
       final r = st['reconnects'];
+      if (engine.isOpenVpn) {
+        final a = ovpn.byId(st['auxActive'] as String?);
+        if (a != null && a.id != ovpnActive?.id) {
+          ovpnActive = a;
+          notifyListeners();
+        }
+      }
       switch (_link.onStatus(st['state'] as String?, reconnects: r is int ? r : null)) {
         case LinkEvent.dropped:
           _stopTimers();
@@ -672,8 +727,13 @@ class VpnController extends ChangeNotifier {
     _watchdog?.cancel();
     _watchFails = 0;
     _watchdog = Timer.periodic(const Duration(seconds: 30), (_) async {
+      if (phase != VpnPhase.connected || _api == null || _link.reconnecting) return;
+      if (engine.isOpenVpn) {
+        await _watchOpenVpn();
+        return;
+      }
       // single-proxy chains (Aether modes) have nothing to fail over to
-      if (phase != VpnPhase.connected || _api == null || engine != Engine.mihomo || _link.reconnecting) return;
+      if (engine != Engine.mihomo) return;
       final cur = await _api!.activeNode();
       if (cur == null) return;
       final d = await _api!.delay(cur, timeoutMs: 6000);
@@ -693,6 +753,26 @@ class VpnController extends ChangeNotifier {
         await _refreshIp();
       }
     });
+  }
+
+  /// OpenVPN: the engine switches to a spare server by itself when its tunnel stalls. If the exit
+  /// still does not answer three checks in a row (90 s), every spare failed too: reconnect with a
+  /// fresh list.
+  Future<void> _watchOpenVpn() async {
+    final d = await _api!.delay(nodeTag(0), timeoutMs: engine.delayTimeoutMs);
+    if (d != null) {
+      _watchFails = 0;
+      if (ping == null) {
+        ping = d;
+        notifyListeners();
+      }
+      return;
+    }
+    if (++_watchFails < 3 || phase != VpnPhase.connected) return;
+    _watchFails = 0;
+    await disconnect();
+    unawaited(refreshOpenVpn());
+    await connect();
   }
 
   Future<void> _refreshIp() async {
@@ -746,6 +826,7 @@ class VpnController extends ChangeNotifier {
   }
 
   void _stopTimers() {
+    ovpnActive = null;
     _poll?.cancel();
     _watchdog?.cancel();
     _trafficTimer?.cancel();
@@ -767,6 +848,7 @@ class VpnController extends ChangeNotifier {
   @override
   void dispose() {
     _stopTimers();
+    _ovpnTimer?.cancel();
     super.dispose();
   }
 }

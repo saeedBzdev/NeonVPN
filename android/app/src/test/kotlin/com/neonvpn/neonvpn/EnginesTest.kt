@@ -117,4 +117,45 @@ class EnginesTest {
         assertTrue(Engines.auxReadyLine(Engines.TOR_INSIDE, "tor is ready"))
         assertFalse(Engines.auxReadyLine(Engines.MIHOMO, "tunnel validated"))
     }
+
+    @Test
+    fun openVpnIsASeparateEngine() {
+        assertEquals(Engines.OPENVPN, Engines.normalize("openvpn"))
+        assertTrue(Engines.ALL.contains(Engines.OPENVPN))
+        assertFalse(Engines.isAether(Engines.OPENVPN))
+        assertTrue(Engines.isOpenVpn(Engines.OPENVPN))
+        assertEquals("libovpn.so", Engines.auxBinary(Engines.OPENVPN))
+        assertEquals(listOf("libovpn.so"), Engines.requiredBinaries(Engines.OPENVPN))
+        assertEquals(File(files, "openvpn"), Engines.auxWorkDir(Engines.OPENVPN, files))
+        assertEquals(File(files, "aether"), Engines.auxWorkDir(Engines.WARP_H3, files))
+        assertTrue(Engines.auxStartTimeoutMs(Engines.OPENVPN) >= 100_000)
+    }
+
+    @Test
+    fun openVpnArgs() {
+        val a = args(Engines.OPENVPN)
+        assertEquals("$lib/libovpn.so", a[0])
+        assertEquals(File(files, "openvpn/candidates.json").path, a.valueOf("--candidates"))
+        assertEquals(File(files, "openvpn").path, a.valueOf("--dir"))
+        assertEquals("127.0.0.1:10818", a.valueOf("--bind"))
+        assertFalse(a.contains("--prefer"))
+        // Aether options never leak into the OpenVPN command line
+        assertFalse(args(Engines.OPENVPN, Engines.Options(handshakeVia = "DE", masqueSni = "a.com")).any { it.startsWith("--masque") || it.startsWith("--handshake") })
+        val q = Engines.openVpnArgs(files, lib, "219.100.37.6-tcp-443")
+        assertEquals("219.100.37.6-tcp-443", q.valueOf("--prefer"))
+        // ids are checked before they reach the command line
+        assertFalse(Engines.openVpnArgs(files, lib, "x; rm -rf /").contains("--prefer"))
+        assertFalse(Engines.openVpnArgs(files, lib, "").contains("--prefer"))
+    }
+
+    @Test
+    fun openVpnLogLines() {
+        assertTrue(Engines.auxReadyLine(Engines.OPENVPN, "openvpn: tunnel validated"))
+        assertFalse(Engines.auxReadyLine(Engines.OPENVPN, "openvpn: neon-ovpn 1.0.0, 16 candidate(s)"))
+        // Aether's ready line does not start the OpenVPN engine and vice versa
+        assertFalse(Engines.auxReadyLine(Engines.OPENVPN, "socks5 server listening on 127.0.0.1:10818"))
+        assertEquals("219.100.37.6-tcp-443", Engines.openVpnActive("openvpn: active=219.100.37.6-tcp-443"))
+        assertEquals(null, Engines.openVpnActive("openvpn: active=bad id"))
+        assertEquals(null, Engines.openVpnActive("aether: active=x"))
+    }
 }

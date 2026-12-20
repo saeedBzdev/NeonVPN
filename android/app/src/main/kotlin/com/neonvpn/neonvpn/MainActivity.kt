@@ -63,6 +63,20 @@ class MainActivity : FlutterActivity() {
                             result.error("write", e.message, null)
                         }
                     }
+                    // OpenVPN engine: the candidate servers (sanitised VPN Gate configs, JSON) for libovpn.so.
+                    "writeOpenVpnCandidates" -> {
+                        try {
+                            val f = Engines.openVpnCandidates(filesDir)
+                            f.parentFile?.mkdirs()
+                            val tmp = File(f.parentFile, "candidates.json.tmp")
+                            tmp.writeText(call.argument<String>("json") ?: "[]")
+                            tmp.setReadable(false, false); tmp.setReadable(true, true)
+                            if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
+                            result.success(true)
+                        } catch (e: Exception) {
+                            result.error("write", e.message, null)
+                        }
+                    }
                     "start" -> {
                         val i = Intent(this, NeonVpnService::class.java)
                             .setAction(NeonVpnService.ACTION_START)
@@ -101,6 +115,7 @@ class MainActivity : FlutterActivity() {
                         "core" to NeonVpnService.coreName,
                         "engine" to NeonVpnService.engine,
                         "reconnects" to NeonVpnService.reconnects,
+                        "auxActive" to NeonVpnService.auxActive,
                     ))
                     // Which engines this build ships (a build without the Aether binaries hides its modes).
                     "engines" -> result.success(Engines.ALL.filter { e ->

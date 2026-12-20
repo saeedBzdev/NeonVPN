@@ -60,7 +60,7 @@ void main() {
       }
       final latin = RegExp(r'[A-Za-z]');
       // protocol / transport names stay Latin (v2.0.0 Aether modes and options)
-      final tech = RegExp(r'\b(IP|VPN|HTTP|MASQUE|WireGuard|WARP|NAT64|SNI|TCP|obfs4|webtunnel|snowflake|lyrebird)\b');
+      final tech = RegExp(r'\b(IP|VPN|HTTP|MASQUE|WireGuard|WARP|NAT64|SNI|TCP|obfs4|webtunnel|snowflake|lyrebird|OpenVPN)\b');
       for (final e in S.table(AppLang.fa).entries) {
         final v = e.value.replaceAll(tech, '');
         expect(latin.hasMatch(v), isFalse, reason: 'untranslated fa string ${e.key}: ${e.value}');

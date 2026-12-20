@@ -1,8 +1,9 @@
 # NeonVPN release build: Mihomo (pinned stable) as the front core, the official prebuilt Aether v2.5.0
 # release (Aether + psiphon-tunnel-core + lyrebird, CluvexStudio/Aether, AGPL-3.0) downloaded and
 # sha256-verified, tests, signed arm64 release APK (<= 60,000,000 bytes), artifact, and (on a v* tag) a
-# GitHub release with the APK attached. Nothing is compiled from Rust/Go here. Toolchain:
-# Flutter 3.50.3 (Dart 3.14), JDK 17, compileSdk 37, Gradle 9.5 / AGP 9.3.1 (wrapper).
+# GitHub release with the APK attached. Nothing is compiled from Rust here; the OpenVPN engine
+# (cores/ovpn, our own Go code + a patched ooni/minivpn, v2.1.0) is built from source with a pinned Go.
+# Toolchain: Flutter 3.50.3 (Dart 3.14), Go 1.24.11, JDK 17, compileSdk 37, Gradle 9.5 / AGP 9.3.1.
 name: Build release APK
 
 on:
@@ -29,6 +30,10 @@ env:
   AETHER_BIN_SHA256: 116ba398d5fd83fd95732293a233ba5a5c25753620f1678ccbd096501cef72a1
   PSIPHON_BIN_SHA256: b6921388b87109837f2ee60504de6854259ae4276a085e4922f300e15e20ebcc
   LYREBIRD_BIN_SHA256: 1dd9ab5e6dbb752348e5eb320995a546e3680fd999f837f67e1510a71f963a33
+  # OpenVPN engine (cores/ovpn), built here. Go builds are reproducible (-trimpath, no build id), so the
+  # result is compared with the reference build recorded in cores/SHA256SUMS (a mismatch is a warning:
+  # it only means the reference needs updating after a code change).
+  GO_VERSION: '1.24.11'
 
 jobs:
   build:
@@ -119,6 +124,31 @@ jobs:
           file "$d"/libaether.so "$d"/libpsiphon.so "$d"/liblyrebird.so
           (cd "$d" && sha256sum libaether.so libpsiphon.so liblyrebird.so) >> /tmp/cores.sha256
           cat /tmp/cores.sha256
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: cores/ovpn/go.sum
+
+      - name: OpenVPN engine (cores/ovpn) - vet, test, build libovpn.so
+        working-directory: cores/ovpn
+        run: |
+          set -euo pipefail
+          go version
+          go mod verify
+          go vet ./...
+          go test ./...
+          d="$GITHUB_WORKSPACE/android/app/src/main/jniLibs/arm64-v8a"
+          CGO_ENABLED=0 GOOS=android GOARCH=arm64 go build -trimpath -buildvcs=false \
+            -ldflags="-s -w -buildid=" -o "$d/libovpn.so" .
+          chmod 755 "$d/libovpn.so"
+          file "$d/libovpn.so"
+          file "$d/libovpn.so" | grep -q 'ARM aarch64' || { echo "::error::libovpn.so is not an arm64 ELF"; exit 1; }
+          got=$(sha256sum "$d/libovpn.so" | awk '{print $1}')
+          want=$(grep ' libovpn.so$' "$GITHUB_WORKSPACE/cores/SHA256SUMS" | awk '{print $1}' || true)
+          echo "libovpn.so sha256 $got (reference $want), $(stat -c %s "$d/libovpn.so") bytes"
+          [ "$got" = "$want" ] || echo "::warning::libovpn.so differs from the reference build in cores/SHA256SUMS"
+          (cd "$d" && sha256sum libovpn.so) >> /tmp/cores.sha256
 
       - name: Check signing secrets
         env:
@@ -241,11 +271,12 @@ jobs:
           size=$(stat -c %s "$out"); echo "APK size: $size bytes"
           [ "$size" -le 60000000 ] || { echo "::error::APK is $size bytes (> 60,000,000)"; exit 1; }
           unzip -lv "$out" 'lib/*'
-          # mihomo, tun2socks and the Aether binaries byte-identical to the verified files; no other ABIs
+          # mihomo, tun2socks, the Aether binaries and libovpn.so byte-identical to the verified / built files; no other ABIs
           mkdir -p /tmp/apklib && unzip -o -q "$out" 'lib/*' -d /tmp/apklib
           (cd /tmp/apklib/lib/arm64-v8a && sha256sum -c /tmp/cores.sha256)
           [ "$(ls /tmp/apklib/lib)" = "arm64-v8a" ] || { echo "::error::unexpected ABIs: $(ls /tmp/apklib/lib)"; exit 1; }
-          extra=$(ls /tmp/apklib/lib/arm64-v8a | grep -vxE 'libmihomo\.so|libtun2socks\.so|libaether\.so|libpsiphon\.so|liblyrebird\.so|libflutter\.so|libapp\.so|libdatastore_shared_counter\.so' || true)
+          extra=$(ls /tmp/apklib/lib/arm64-v8a | grep -vxE 'libmihomo\.so|libtun2socks\.so|libaether\.so|libpsiphon\.so|liblyrebird\.so|libovpn\.so|libflutter\.so|libapp\.so|libdatastore_shared_counter\.so' || true)
+          [ -f /tmp/apklib/lib/arm64-v8a/libovpn.so ] || { echo "::error::libovpn.so missing from the APK"; exit 1; }
           [ -z "$extra" ] || { echo "::error::unexpected native libs: $extra"; exit 1; }
           echo "Mihomo in APK: ${{ steps.mihomo.outputs.tag }}"
 

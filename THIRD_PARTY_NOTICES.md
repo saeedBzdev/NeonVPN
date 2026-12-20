@@ -14,6 +14,9 @@ the binaries are bundled in the app (`assets/licenses/`, Settings → Licence) a
 | **Aether** (CluvexStudio) v2.5.0 | AGPL-3.0-only | https://github.com/CluvexStudio/Aether | `lib/arm64-v8a/libaether.so` — the author's official prebuilt `aether-android-arm64.tar.gz` (built with the `tor` feature, includes the Arti Tor client), unmodified |
 | **psiphon-tunnel-core** (Psiphon Inc.) | GPL-3.0 | https://github.com/Psiphon-Labs/psiphon-tunnel-core | `lib/arm64-v8a/libpsiphon.so` — `pt/psiphon-tunnel-core` from the same Aether 2.5.0 release, unmodified |
 | **lyrebird** (The Tor Project; obfs4 by Yawning Angel) | BSD-3-Clause (lyrebird), GPL-3.0 (as distributed, see `lyrebird-LICENSE-GPL3.txt` of the release) | https://gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/lyrebird | `lib/arm64-v8a/liblyrebird.so` — `pt/lyrebird` from the same Aether 2.5.0 release, unmodified (Tor bridges: obfs4, webtunnel, snowflake) |
+| **neon-ovpn** (this repository, `cores/ovpn`) | AGPL-3.0 (Neon VPN's code) combined with GPL-3.0-or-later parts | https://github.com/saeedBzdev/NeonVPN/tree/main/cores/ovpn | `lib/arm64-v8a/libovpn.so` — the OpenVPN engine (v2.1.0), built from source in CI with Go |
+| **minivpn** (OONI) v0.0.7, patched | GPL-3.0-or-later | https://github.com/ooni/minivpn | inside `libovpn.so`; patched copy in `cores/ovpn/third_party/minivpn` (changes listed in its `PATCHES.md`) |
+| **wireguard-go** `tun/netstack` (WireGuard LLC) and **gVisor** netstack (Google) | MIT / Apache-2.0 | https://git.zx2c4.com/wireguard-go, https://github.com/google/gvisor | inside `libovpn.so` (userspace TCP/IP stack) |
 | **tun2socks** (badvpn, Ambroz Bizjak; v2rayNG build) | BSD-3-Clause | https://github.com/ambrop72/badvpn, https://github.com/2dust/v2rayNG | `lib/arm64-v8a/libtun2socks.so` |
 | Flutter engine and framework | BSD-3-Clause | https://github.com/flutter/flutter | `libflutter.so`, `libapp.so` |
 | Vazirmatn font (Saber Rastikerdar) | SIL OFL-1.1 | https://github.com/rastikerdar/vazirmatn | `assets/fonts/` |
@@ -32,6 +35,26 @@ notices are reproduced verbatim from the `LICENSES/` folder of the Aether 2.5.0 
 The binaries are not stored in git: the build workflow downloads the release asset, checks its
 SHA-256 against the pinned value and GitHub's published digest, and checks each binary against its
 own pinned SHA-256 before packaging.
+
+GPL-3.0-or-later code (minivpn) may be combined with AGPL-3.0 code: section 13 of both licences
+allows it, and the combined `libovpn.so` is distributed under the AGPL-3.0 with the GPL-3.0 parts
+keeping their licence. `libovpn.so` also links Go modules (refraction-networking/utls, x/crypto,
+x/net, x/sys, x/time, apex/log, klauspost/compress, andybalholm/brotli, google/btree, pkg/errors)
+under BSD / MIT / Apache-2.0 licences; their texts are in
+`assets/licenses/neon-ovpn-THIRD-PARTY-NOTICES.txt` (shown in the app).
+
+## Server lists (OpenVPN engine, downloaded at runtime, not bundled)
+
+| Source | Licence | Used for |
+|---|---|---|
+| VPN Gate (University of Tsukuba), https://www.vpngate.net | public list of volunteer servers | the servers themselves; `http://www.vpngate.net/api/iphone/` is the last-resort list |
+| GeorgeXie2333/vpngate-list-mirror, https://github.com/GeorgeXie2333/vpngate-list-mirror | MIT | primary list: `pool/servers.json` (session-verified pool, re-probed every 30 minutes) and `pool/configs/`, via GitHub raw and jsDelivr |
+| 0x1381/ovpn-pipeline, https://github.com/0x1381/ovpn-pipeline | none stated (data only) | secondary list: `json/servers.json` and `configs/` |
+
+The configs are treated as data: only an allow-list of OpenVPN client directives is kept
+(`lib/core/openvpn.dart`, `cores/ovpn/sanitize.go`); script hooks, plugins, management, file and
+route directives are removed. VPN Gate servers are run by volunteers: the app says so in its
+README; do not send sensitive traffic without end-to-end encryption.
 
 ## Licence texts
 

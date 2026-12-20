@@ -20,7 +20,7 @@ android {
     // libflutter.so (~170 MB unstripped -> ~11 MB). Without an NDK AGP only warns "Unable to strip".
     ndkVersion = "28.2.13676358"
 
-    // mihomo, tun2socks, aether, psiphon-tunnel-core and lyrebird are executables shipped as lib*.so and launched with
+    // mihomo, tun2socks, aether, psiphon-tunnel-core, lyrebird and ovpn are executables shipped as lib*.so and launched with
     // ProcessBuilder from nativeLibraryDir, so native libs must be extracted and are stored
     // compressed in the APK (legacy packaging).
     packaging {
@@ -32,6 +32,8 @@ android {
             keepDebugSymbols += setOf(
                 "**/libmihomo.so", "**/libtun2socks.so",
                 "**/libaether.so", "**/libpsiphon.so", "**/liblyrebird.so",
+                // OpenVPN engine (cores/ovpn): built with -ldflags="-s -w", already stripped
+                "**/libovpn.so",
             )
             // arm64 only (Xiaomi & other modern phones).
             excludes += setOf("lib/x86/**", "lib/x86_64/**", "lib/armeabi-v7a/**")

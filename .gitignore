@@ -32,6 +32,7 @@ android/app/src/main/jniLibs/arm64-v8a/libsingbox.so
 android/app/src/main/jniLibs/arm64-v8a/libaether.so
 android/app/src/main/jniLibs/arm64-v8a/libpsiphon.so
 android/app/src/main/jniLibs/arm64-v8a/liblyrebird.so
+android/app/src/main/jniLibs/arm64-v8a/libovpn.so
 
 # Signing material - never commit
 key.properties
