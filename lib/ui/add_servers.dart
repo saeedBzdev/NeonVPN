@@ -75,8 +75,12 @@ class _AddServersSheetState extends State<AddServersSheet> {
   /// Adds the parsed nodes and closes the sheet with the outcome message.
   Future<void> _commit(List<Node> nodes, {int skipped = 0}) async {
     final added = await widget.vpn.my.add(nodes);
+    // aether:// servers bring their own Aether profile: point the engine at them right away.
+    final hasAether = nodes.any((n) => n.proto == Proto.aether);
+    if (hasAether) await widget.vpn.useAetherServers();
     if (!mounted) return;
-    final base = added > 0 ? s.t('importedCount', added) : s.t('importedDup');
+    var base = added > 0 ? s.t('importedCount', added) : s.t('importedDup');
+    if (hasAether) base = '$base · ${s.t('aetherAdded')}';
     final msg = skipped > 0 ? '$base · ${s.t('importedSkipped', skipped)}' : base;
     Navigator.of(context).pop(msg);
   }
@@ -106,13 +110,21 @@ class _AddServersSheetState extends State<AddServersSheet> {
             final u = _url.text.trim();
             if (u.isEmpty) return _fail('errNothing');
             final uri = Uri.tryParse(u);
-            if (uri == null || !(uri.scheme == 'http' || uri.scheme == 'https') || uri.host.isEmpty) {
-              return _fail('errUrl');
+            final http = uri != null && (uri.scheme == 'http' || uri.scheme == 'https') && uri.host.isNotEmpty;
+            if (!http) {
+              // A share link pasted into the URL tab (aether://, vless://, ss://, …) is imported
+              // as it is; anything else must be an http(s) address.
+              if (u.contains('://') && !u.contains(RegExp(r'\s'))) {
+                raw = u;
+              } else {
+                return _fail('errUrl');
+              }
+            } else {
+              setState(() => _status = s.t('fetching'));
+              final body = await widget.vpn.fetchServerText(u);
+              if (body == null || body.trim().isEmpty) return _fail('errFetch');
+              raw = body;
             }
-            setState(() => _status = s.t('fetching'));
-            final body = await widget.vpn.fetchServerText(u);
-            if (body == null || body.trim().isEmpty) return _fail('errFetch');
-            raw = body;
           case 1:
             raw = _text.text;
             if (raw.trim().isEmpty) return _fail('errNothing');
@@ -126,12 +138,12 @@ class _AddServersSheetState extends State<AddServersSheet> {
             source = ImportSource.aether;
         }
         final r = parseImport(raw, name: name, source: source);
-        if (r.nodes.isEmpty) return _fail('errNoServers');
+        if (r.nodes.isEmpty) return _fail(r.error.isEmpty ? 'errNoServers' : r.error, r.errorArg);
         await _commit(r.nodes, skipped: r.skipped);
       });
 
-  void _fail(String key) {
-    if (mounted) setState(() => _error = s.t(key));
+  void _fail(String key, [String arg = '']) {
+    if (mounted) setState(() => _error = arg.isEmpty ? s.t(key) : s.t(key, arg));
   }
 
   Future<void> _pickFile({required bool aether, required bool wireguard}) => _run(s.t('importing'), () async {
@@ -158,7 +170,7 @@ class _AddServersSheetState extends State<AddServersSheet> {
 
   Future<void> _addRaw(String raw, String name) async {
     final r = parseImport(raw, name: name);
-    if (r.nodes.isEmpty) return _fail('errNoServers');
+    if (r.nodes.isEmpty) return _fail(r.error.isEmpty ? 'errNoServers' : r.error, r.errorArg);
     await _commit(r.nodes, skipped: r.skipped);
   }
 
@@ -187,7 +199,7 @@ class _AddServersSheetState extends State<AddServersSheet> {
   Widget _field(TextEditingController c, String hint, {Key? key, int maxLines = 1, bool ltr = true}) => Container(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(14),
-          color: Colors.white.withValues(alpha: 0.6),
+          color: whiteA(0.6),
           border: Border.all(color: kInk.withValues(alpha: 0.08)),
         ),
         padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -199,11 +211,11 @@ class _AddServersSheetState extends State<AddServersSheet> {
             maxLines: maxLines,
             minLines: maxLines > 1 ? maxLines : null,
             autocorrect: false,
-            style: const TextStyle(fontSize: 13, color: kInk),
+            style: TextStyle(fontSize: 13, color: kInk),
             decoration: InputDecoration(
               border: InputBorder.none,
               hintText: hint,
-              hintStyle: const TextStyle(fontSize: 12.5, color: kInkFaint),
+              hintStyle: TextStyle(fontSize: 12.5, color: kInkFaint),
             ),
           ),
         ),
@@ -217,7 +229,7 @@ class _AddServersSheetState extends State<AddServersSheet> {
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(12),
-            color: Colors.white.withValues(alpha: 0.6),
+            color: whiteA(0.6),
             border: Border.all(color: kInk.withValues(alpha: 0.08)),
           ),
           child: Row(
@@ -225,7 +237,7 @@ class _AddServersSheetState extends State<AddServersSheet> {
             children: [
               Icon(icon, size: 16, color: kViolet),
               const SizedBox(width: 6),
-              Text(label, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: kInk)),
+              Text(label, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: kInk)),
             ],
           ),
         ),
@@ -244,7 +256,7 @@ class _AddServersSheetState extends State<AddServersSheet> {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(12),
-          color: on ? kViolet.withValues(alpha: 0.13) : Colors.white.withValues(alpha: 0.55),
+          color: on ? kViolet.withValues(alpha: 0.13) : whiteA(0.55),
           border: Border.all(
             color: on ? kViolet.withValues(alpha: 0.7) : kInk.withValues(alpha: 0.08),
             width: on ? 1.3 : 1,
@@ -277,7 +289,7 @@ class _AddServersSheetState extends State<AddServersSheet> {
           children: [
             _field(_url, s.t('urlHint'), key: const Key('add-url-field')),
             const SizedBox(height: 4),
-            Text(s.t('urlHelper'), style: const TextStyle(fontSize: 11.5, color: kInkFaint, height: 1.4)),
+            Text(s.t('urlHelper'), style: TextStyle(fontSize: 11.5, color: kInkFaint, height: 1.4)),
             _pasteBtn(_url, const Key('add-url-paste')),
           ],
         );
@@ -293,13 +305,13 @@ class _AddServersSheetState extends State<AddServersSheet> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(s.t('fileDesc'), style: const TextStyle(fontSize: 12, color: kInkSoft)),
+            Text(s.t('fileDesc'), style: TextStyle(fontSize: 12, color: kInkSoft)),
             const SizedBox(height: 8),
             _action(const Key('add-pick-file'), Icons.insert_drive_file_rounded, s.t('filePick'),
                 () => _pickFile(aether: false, wireguard: false)),
             if (_fileName.isNotEmpty) ...[
               const SizedBox(height: 8),
-              Text(s.t('filePicked', _fileName), style: const TextStyle(fontSize: 12, color: kInk), maxLines: 2, overflow: TextOverflow.ellipsis),
+              Text(s.t('filePicked', _fileName), style: TextStyle(fontSize: 12, color: kInk), maxLines: 2, overflow: TextOverflow.ellipsis),
             ],
           ],
         );
@@ -307,13 +319,13 @@ class _AddServersSheetState extends State<AddServersSheet> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(s.t('aetherDesc'), style: const TextStyle(fontSize: 12, color: kInkSoft, height: 1.4)),
+            Text(s.t('aetherDesc'), style: TextStyle(fontSize: 12, color: kInkSoft, height: 1.4)),
             const SizedBox(height: 8),
             _action(const Key('add-aether-file'), Icons.insert_drive_file_rounded, s.t('aetherPick'),
                 () => _pickFile(aether: true, wireguard: false)),
             if (_aetherName.isNotEmpty) ...[
               const SizedBox(height: 6),
-              Text(s.t('filePicked', _aetherName), style: const TextStyle(fontSize: 12, color: kInk), maxLines: 2, overflow: TextOverflow.ellipsis),
+              Text(s.t('filePicked', _aetherName), style: TextStyle(fontSize: 12, color: kInk), maxLines: 2, overflow: TextOverflow.ellipsis),
             ],
             const SizedBox(height: 8),
             _field(_aether, s.t('aetherHint'), key: const Key('add-aether-field'), maxLines: 4),
@@ -350,7 +362,7 @@ class _AddServersSheetState extends State<AddServersSheet> {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  Text(s.t('addServersTitle'), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: kInk)),
+                  Text(s.t('addServersTitle'), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: kInk)),
                   const SizedBox(height: 10),
                   Wrap(spacing: 6, runSpacing: 6, children: [for (var i = 0; i < 4; i++) _tabChip(i)]),
                   const SizedBox(height: 10),
@@ -370,7 +382,7 @@ class _AddServersSheetState extends State<AddServersSheet> {
                   const SizedBox(height: 12),
                   _field(_name, s.t('nameOptional'), key: const Key('add-name-field')),
                   const SizedBox(height: 10),
-                  Text(s.t('importFormatsDesc'), style: const TextStyle(fontSize: 11.5, color: kInkFaint, height: 1.5)),
+                  Text(s.t('importFormatsDesc'), style: TextStyle(fontSize: 11.5, color: kInkFaint, height: 1.5)),
                   if (_error.isNotEmpty) ...[
                     const SizedBox(height: 8),
                     Text(_error, key: const Key('add-error'), style: const TextStyle(fontSize: 12.5, color: Color(0xFFD32F2F), fontWeight: FontWeight.w600)),
@@ -469,12 +481,12 @@ class _AddManualSheetState extends State<AddManualSheet> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(label, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: kInkSoft)),
+            Text(label, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: kInkSoft)),
             const SizedBox(height: 4),
             Container(
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(12),
-                color: Colors.white.withValues(alpha: 0.6),
+                color: whiteA(0.6),
                 border: Border.all(color: kInk.withValues(alpha: 0.08)),
               ),
               padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -485,11 +497,11 @@ class _AddManualSheetState extends State<AddManualSheet> {
                   controller: _ctl(key),
                   maxLines: 1,
                   autocorrect: false,
-                  style: const TextStyle(fontSize: 13, color: kInk),
+                  style: TextStyle(fontSize: 13, color: kInk),
                   decoration: InputDecoration(
                     border: InputBorder.none,
                     hintText: hint,
-                    hintStyle: const TextStyle(fontSize: 12, color: kInkFaint),
+                    hintStyle: TextStyle(fontSize: 12, color: kInkFaint),
                   ),
                 ),
               ),
@@ -507,7 +519,7 @@ class _AddManualSheetState extends State<AddManualSheet> {
             children: [
               Icon(v ? Icons.check_box_rounded : Icons.check_box_outline_blank_rounded, size: 20, color: kViolet),
               const SizedBox(width: 8),
-              Expanded(child: Text(label, style: const TextStyle(fontSize: 12.5, color: kInk))),
+              Expanded(child: Text(label, style: TextStyle(fontSize: 12.5, color: kInk))),
             ],
           ),
         ),
@@ -525,7 +537,7 @@ class _AddManualSheetState extends State<AddManualSheet> {
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(12),
-                  color: c == value ? kViolet.withValues(alpha: 0.13) : Colors.white.withValues(alpha: 0.55),
+                  color: c == value ? kViolet.withValues(alpha: 0.13) : whiteA(0.55),
                   border: Border.all(
                     color: c == value ? kViolet.withValues(alpha: 0.7) : kInk.withValues(alpha: 0.08),
                     width: c == value ? 1.3 : 1,
@@ -620,6 +632,9 @@ class _AddManualSheetState extends State<AddManualSheet> {
           _field('reserved', s.t('reserved')),
           _field('mtu', s.t('mtu'), hint: '1280'),
         ]);
+      case Proto.aether:
+        // not offered in the manual form (aether:// links are imported from the URL tab)
+        break;
     }
     if (_proto == Proto.vless || _proto == Proto.vmess || _proto == Proto.trojan) {
       f.add(_toggle('insecure', s.t('skipVerify'), _insecure, (v) => _insecure = v));
@@ -709,19 +724,19 @@ class _AddManualSheetState extends State<AddManualSheet> {
                       decoration: BoxDecoration(color: kInk.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(2)),
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  Text(s.t('addManually'), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: kInk)),
+                  SizedBox(height: 12),
+                  Text(s.t('addManually'), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: kInk)),
                   const SizedBox(height: 10),
-                  Text(s.t('protocol'), style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: kInkSoft)),
+                  Text(s.t('protocol'), style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: kInkSoft)),
                   const SizedBox(height: 6),
-                  _chips('proto', [for (final p in Proto.values) p.name], _proto.name, (v) {
+                  _chips('proto', [for (final p in Proto.values) if (p != Proto.aether) p.name], _proto.name, (v) {
                     _setProto(Proto.values.firstWhere((p) => p.name == v));
                   }),
                   const SizedBox(height: 10),
                   _field('name', s.t('nameOptional')),
                   ..._fields(),
                   if (sec.isNotEmpty) ...[
-                    Text(s.t('security'), style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: kInkSoft)),
+                    Text(s.t('security'), style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: kInkSoft)),
                     const SizedBox(height: 6),
                     _chips('sec', sec, _security, (v) => _security = v),
                     const SizedBox(height: 8),

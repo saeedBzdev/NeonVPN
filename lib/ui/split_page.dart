@@ -87,7 +87,7 @@ class _SplitTunnelPageState extends State<SplitTunnelPage> {
                       Expanded(
                         child: Text(
                           s.t('splitTunnel'),
-                          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: kInk),
+                          style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: kInk),
                         ),
                       ),
                     ],
@@ -119,7 +119,7 @@ class _SplitTunnelPageState extends State<SplitTunnelPage> {
                       SplitMode.exclude => 'splitDescExclude',
                     }),
                     key: const Key('split-desc'),
-                    style: const TextStyle(fontSize: 13, color: kInkSoft, height: 1.4),
+                    style: TextStyle(fontSize: 13, color: kInkSoft, height: 1.4),
                   ),
                 ),
                 if (picking) ...[
@@ -132,12 +132,12 @@ class _SplitTunnelPageState extends State<SplitTunnelPage> {
                         key: const Key('split-search'),
                         controller: _search,
                         onChanged: (v) => setState(() => _query = v),
-                        style: const TextStyle(fontSize: 14, color: kInk, fontFamily: 'Vazirmatn'),
+                        style: TextStyle(fontSize: 14, color: kInk, fontFamily: 'Vazirmatn'),
                         decoration: InputDecoration(
                           border: InputBorder.none,
-                          icon: const Icon(Icons.search_rounded, color: kInkFaint, size: 20),
+                          icon: Icon(Icons.search_rounded, color: kInkFaint, size: 20),
                           hintText: s.t('searchApps'),
-                          hintStyle: const TextStyle(color: kInkFaint, fontSize: 14),
+                          hintStyle: TextStyle(color: kInkFaint, fontSize: 14),
                         ),
                       ),
                     ),
@@ -149,7 +149,7 @@ class _SplitTunnelPageState extends State<SplitTunnelPage> {
                         Text(
                           s.t('selectedCount', _cfg.apps.length),
                           key: const Key('split-count'),
-                          style: const TextStyle(fontSize: 12.5, color: kInkSoft, fontWeight: FontWeight.w500),
+                          style: TextStyle(fontSize: 12.5, color: kInkSoft, fontWeight: FontWeight.w500),
                         ),
                         if (_cfg.apps.isNotEmpty)
                           TextButton(
@@ -164,7 +164,7 @@ class _SplitTunnelPageState extends State<SplitTunnelPage> {
                             maxLines: 1,
                             textAlign: TextAlign.end,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 12.5, color: kInkSoft),
+                            style: TextStyle(fontSize: 12.5, color: kInkSoft),
                           ),
                         ),
                         Switch(
@@ -178,11 +178,11 @@ class _SplitTunnelPageState extends State<SplitTunnelPage> {
                   Expanded(
                     child: apps == null
                         ? Center(
-                            child: Text(s.t('loadingApps'), style: const TextStyle(color: kInkSoft)),
+                            child: Text(s.t('loadingApps'), style: TextStyle(color: kInkSoft)),
                           )
                         : list.isEmpty
                         ? Center(
-                            child: Text(s.t('noApps'), style: const TextStyle(color: kInkSoft)),
+                            child: Text(s.t('noApps'), style: TextStyle(color: kInkSoft)),
                           )
                         // soft fade at the bottom edge instead of a hard cut above the hint line
                         : ShaderMask(
@@ -218,7 +218,7 @@ class _SplitTunnelPageState extends State<SplitTunnelPage> {
                   child: Text(
                     s.t('splitApplyHint'),
                     textAlign: TextAlign.center,
-                    style: const TextStyle(fontSize: 11.5, color: kInkFaint),
+                    style: TextStyle(fontSize: 11.5, color: kInkFaint),
                   ),
                 ),
               ],
@@ -239,7 +239,7 @@ class _ModeChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = Strings.of(context);
-    const accent = kViolet;
+    final accent = kViolet;
     final label = s.t(switch (mode) {
       SplitMode.off => 'splitOff',
       SplitMode.include => 'splitInclude',
@@ -259,7 +259,7 @@ class _ModeChip extends StatelessWidget {
           alignment: Alignment.center,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
-            color: selected ? accent.withValues(alpha: 0.14) : Colors.white.withValues(alpha: 0.5),
+            color: selected ? accent.withValues(alpha: 0.14) : whiteA(0.5),
             border: Border.all(
               color: selected ? accent.withValues(alpha: 0.8) : kInk.withValues(alpha: 0.06),
               width: selected ? 1.4 : 1,
@@ -301,7 +301,7 @@ class _AppTile extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
-            color: selected ? kViolet.withValues(alpha: 0.10) : Colors.white.withValues(alpha: 0.6),
+            color: selected ? kViolet.withValues(alpha: 0.10) : whiteA(0.6),
             border: Border.all(color: selected ? kViolet.withValues(alpha: 0.45) : kInk.withValues(alpha: 0.06)),
           ),
           child: Row(
@@ -329,7 +329,7 @@ class _AppTile extends StatelessWidget {
                       app.label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: kInk),
+                      style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: kInk),
                     ),
                     Directionality(
                       textDirection: TextDirection.ltr,
@@ -337,7 +337,7 @@ class _AppTile extends StatelessWidget {
                         app.package,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 11.5, color: kInkFaint),
+                        style: TextStyle(fontSize: 11.5, color: kInkFaint),
                       ),
                     ),
                   ],

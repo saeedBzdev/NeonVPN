@@ -4,7 +4,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-enum Proto { shadowsocks, hysteria2, vless, vmess, trojan, tuic, wireguard }
+enum Proto { shadowsocks, hysteria2, vless, vmess, trojan, tuic, wireguard, aether }
 
 class Node {
   Node({
@@ -45,6 +45,10 @@ class Node {
     this.mtu = 0,
     this.congestion = '',
     this.udpRelayMode = '',
+    this.aetherProtocol = 'masque',
+    this.aetherScan = '',
+    this.aetherIp = '',
+    this.aetherTransport = '',
   });
 
   final Proto proto;
@@ -86,13 +90,20 @@ class Node {
   // tuic
   final String congestion; // bbr | cubic | new_reno
   final String udpRelayMode; // native | quic
+  // aether:// link (v2.2.1): a complete Aether connection profile for the Aether engine, not a
+  // mihomo proxy. server:port is the WARP peer, the rest are the link's query options.
+  final String aetherProtocol; // masque | wg | gool
+  final String aetherScan; // turbo | balanced | thorough | verified | ironclad ('' = Aether's default)
+  final String aetherIp; // v4 | v6 | both ('' = default)
+  final String aetherTransport; // h2 | h3 ('' = h3 for MASQUE)
 
   bool get tls => security == 'tls' || security == 'reality';
 
   /// Stable identity used to de-duplicate a subscription.
   String get key =>
       '${proto.name}|${server.toLowerCase()}|$port|$uuid|$password|$method|$network|$path|$security|$privateKey|'
-      '${sni.toLowerCase()}|${host.toLowerCase()}';
+      '${sni.toLowerCase()}|${host.toLowerCase()}'
+      '${proto == Proto.aether ? '|$aetherProtocol|$aetherScan|$aetherIp|$aetherTransport' : ''}';
 
   /// A copy of this node with another display name.
   Node renamed(String n) {
@@ -138,6 +149,10 @@ class Node {
         'mtu': mtu,
         'congestion': congestion,
         'udpRelayMode': udpRelayMode,
+        'aetherProtocol': aetherProtocol,
+        'aetherScan': aetherScan,
+        'aetherIp': aetherIp,
+        'aetherTransport': aetherTransport,
       };
 
   /// Reads back what [toJson] wrote (imported servers are kept in prefs this way).
@@ -192,6 +207,10 @@ class Node {
         mtu: num_(raw['mtu']),
         congestion: str(raw['congestion']),
         udpRelayMode: str(raw['udpRelayMode']),
+        aetherProtocol: str(raw['aetherProtocol']).isEmpty ? 'masque' : str(raw['aetherProtocol']),
+        aetherScan: str(raw['aetherScan']),
+        aetherIp: str(raw['aetherIp']),
+        aetherTransport: str(raw['aetherTransport']),
       );
       return _valid(n) ? n : null;
     } catch (_) {
@@ -339,6 +358,7 @@ Node? parseLink(String link) {
 bool _valid(Node n) {
   if (n.server.isEmpty || n.port < 1 || n.port > 65535) return false;
   if (isLocalAddress(n.server)) return false;
+  if (n.proto == Proto.aether && !const {'masque', 'wg', 'gool'}.contains(n.aetherProtocol)) return false;
   if ((n.proto == Proto.vmess || n.proto == Proto.vless || n.proto == Proto.tuic) && n.uuid.isEmpty) return false;
   return true;
 }

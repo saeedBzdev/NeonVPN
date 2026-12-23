@@ -6,13 +6,22 @@ import 'dart:convert';
 
 import 'package:yaml/yaml.dart';
 
+import 'aether_uri.dart';
 import 'links.dart';
 
 /// Outcome of one import attempt.
 class ImportResult {
-  const ImportResult(this.nodes, {this.skipped = 0});
+  const ImportResult(this.nodes, {this.skipped = 0, this.error = '', this.errorArg = ''});
   final List<Node> nodes;
   final int skipped;
+
+  /// Strings key (and its `{}` argument) of why an input that looked like a known format could
+  /// not be used — e.g. an `aether://` link with an unsupported option. '' otherwise.
+  final String error;
+  final String errorArg;
+
+  /// The same result with [nodes] replaced by [n] (keeps the counters and the error).
+  ImportResult withNodes(List<Node> n) => ImportResult(n, skipped: skipped, error: error, errorArg: errorArg);
   bool get ok => nodes.isNotEmpty;
   int get total => nodes.length + skipped;
 }
@@ -27,7 +36,7 @@ ImportResult parseImport(String raw, {String? name, ImportSource source = Import
   if (text.isEmpty) return const ImportResult([]);
   ImportResult res;
   if (source == ImportSource.aether) {
-    res = parseAetherIdentity(text);
+    res = _detectAether(text);
   } else if (source == ImportSource.wireguard) {
     res = ImportResult(parseWireguardConf(text));
   } else {
@@ -37,7 +46,7 @@ ImportResult parseImport(String raw, {String? name, ImportSource source = Import
       if (decoded != null && decoded.trim() != text) res = _detect(decoded.trim());
     }
   }
-  return ImportResult(applyImportName(res.nodes, name), skipped: res.skipped);
+  return res.withNodes(applyImportName(res.nodes, name));
 }
 
 /// A single optional name for the imported servers.
@@ -54,9 +63,52 @@ List<Node> applyImportName(List<Node> nodes, String? name) {
   return out;
 }
 
+/// `aether://` links (one or more lines) or an aether.toml identity, for the Aether tab.
+ImportResult _detectAether(String text) {
+  final ae = parseAetherLinksAll(text);
+  if (ae.nodes.isNotEmpty || ae.skipped > 0) {
+    if (ae.nodes.isNotEmpty) return ImportResult(ae.nodes, skipped: ae.skipped);
+    return ImportResult(const [], skipped: ae.skipped, error: ae.error, errorArg: ae.errorArg);
+  }
+  return parseAetherIdentity(text);
+}
+
 ImportResult _detect(String text) {
   final t = text.trim();
   if (t.isEmpty) return const ImportResult([]);
+  // aether:// links first: a link this build cannot run keeps its own explanation instead of
+  // ending up as a generic "no server found".
+  final ae = parseAetherLinksAll(t);
+  if (ae.nodes.isNotEmpty || ae.skipped > 0) {
+    // A mixed text may hold `aether://` links next to ordinary share links / JSON / YAML: the
+    // links are taken out and the rest is parsed by the usual formats, then both are combined.
+    final rest = [
+      for (final l in t.split('\n'))
+        if (!isAetherUri(l)) l,
+    ].join('\n').trim();
+    ImportResult? other;
+    if (rest.isNotEmpty && rest != t) {
+      final o = _detectNonAether(rest);
+      if (o.nodes.isNotEmpty || o.skipped > 0) other = o;
+    }
+    final nodes = [...ae.nodes, ...?other?.nodes];
+    final skipped = ae.skipped + (other?.skipped ?? 0);
+    // A rejected aether:// link keeps its own explanation (even when a valid link came before it,
+    // so nothing is dropped silently).
+    final hasAeError = ae.error.isNotEmpty;
+    return ImportResult(
+      nodes,
+      skipped: skipped,
+      error: hasAeError ? ae.error : (other?.error ?? ''),
+      errorArg: hasAeError ? ae.errorArg : (other?.errorArg ?? ''),
+    );
+  }
+  return _detectNonAether(t);
+}
+
+/// Formats other than `aether://` links: JSON, Clash YAML, WireGuard .conf, share links, Aether
+/// identity (aether.toml).
+ImportResult _detectNonAether(String t) {
   // JSON: SIP008 / v2rayN vmess
   if (t.startsWith('{') || t.startsWith('[')) {
     final r = parseJsonImport(t);
@@ -930,6 +982,10 @@ Node? manualToNode(ManualServer m) {
         reserved: parseReserved(m.reserved),
         mtu: int.tryParse(m.mtu.trim()) ?? 0,
       );
+    // `aether://` links never reach the manual form (v2.2.1): they have their own parser
+    // (aether_uri.dart) and are not mihomo proxies.
+    case Proto.aether:
+      return null;
   }
   return n != null && isValidNode(n) ? n : null;
 }

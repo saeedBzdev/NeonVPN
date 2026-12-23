@@ -13,6 +13,8 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import 'glass.dart';
+
 enum EngineGlyph { mihomo, aether, warp, gool, psiphon, tor, openvpn }
 
 /// Neon tints of the glyphs (picked to read on the white glass theme and on dark surfaces).
@@ -91,7 +93,7 @@ class GlassEnginePainter extends CustomPainter {
         ..shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Colors.white.withValues(alpha: 0.22), Colors.white.withValues(alpha: 0.0)],
+          colors: [whiteA(0.22), whiteA(0.0)],
         ).createShader(rect),
     );
     // light passing through the bottom of the disc
@@ -102,7 +104,7 @@ class GlassEnginePainter extends CustomPainter {
         ..shader = RadialGradient(
           center: const Alignment(0.15, 1.15),
           radius: 0.8,
-          colors: [Colors.white.withValues(alpha: 0.38), Colors.white.withValues(alpha: 0)],
+          colors: [whiteA(0.38), whiteA(0)],
         ).createShader(rect),
     );
 
@@ -123,7 +125,7 @@ class GlassEnginePainter extends CustomPainter {
         ..maskFilter = MaskFilter.blur(BlurStyle.normal, d * 0.02)));
     }
     for (final g in glyphPaths) {
-      final p = Paint()..color = Colors.white.withValues(alpha: g.alpha * (active ? 0.98 : 0.9));
+      final p = Paint()..color = whiteA(g.alpha * (active ? 0.98 : 0.9));
       if (!g.fill) {
         p
           ..style = PaintingStyle.stroke
@@ -143,7 +145,7 @@ class GlassEnginePainter extends CustomPainter {
         ..shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Colors.white.withValues(alpha: 0.62), Colors.white.withValues(alpha: 0)],
+          colors: [whiteA(0.62), whiteA(0)],
         ).createShader(hl),
     );
     // inner shadow ring for depth
@@ -163,11 +165,11 @@ class GlassEnginePainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = d * 0.042
         ..shader = SweepGradient(colors: [
-          Colors.white.withValues(alpha: 0.95),
-          Colors.white.withValues(alpha: 0.25),
-          Colors.white.withValues(alpha: 0.75),
-          Colors.white.withValues(alpha: 0.25),
-          Colors.white.withValues(alpha: 0.95),
+          whiteA(0.95),
+          whiteA(0.25),
+          whiteA(0.75),
+          whiteA(0.25),
+          whiteA(0.95),
         ]).createShader(rect),
     );
   }

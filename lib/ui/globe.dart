@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/scheduler.dart';
 
 import '../core/vpn_controller.dart';
+import 'glass.dart';
 
 Color phaseColor(VpnPhase p) => switch (p) {
       VpnPhase.disconnected => const Color(0xFF8A7CFF), // violet
@@ -346,11 +347,11 @@ class GlobePainter extends CustomPainter {
           ..shader = LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [Colors.white.withValues(alpha: 0.42), Colors.white.withValues(alpha: 0.0)],
+            colors: [whiteA(0.42), whiteA(0.0)],
           ).createShader(hl));
     canvas.restore();
     canvas.drawCircle(c + Offset(r * 0.48, r * 0.42), r * 0.05,
-        Paint()..color = Colors.white.withValues(alpha: 0.18)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4));
+        Paint()..color = whiteA(0.18)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4));
 
     // Glass rim with light sweep.
     canvas.drawCircle(
@@ -361,11 +362,11 @@ class GlobePainter extends CustomPainter {
           ..strokeWidth = 1.6
           ..shader = SweepGradient(
             colors: [
-              Colors.white.withValues(alpha: 0.65),
+              whiteA(0.65),
               color.withValues(alpha: 0.25),
-              Colors.white.withValues(alpha: 0.06),
+              whiteA(0.06),
               color.withValues(alpha: 0.4),
-              Colors.white.withValues(alpha: 0.65),
+              whiteA(0.65),
             ],
             transform: const GradientRotation(-2.2),
           ).createShader(body));

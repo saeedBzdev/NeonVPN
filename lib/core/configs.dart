@@ -91,6 +91,8 @@ bool _isIpLiteral(String h) =>
     RegExp(r'^\d{1,3}(\.\d{1,3}){3}$').hasMatch(h) || h.contains(':') || h.startsWith('[');
 
 bool _buildable(Node n) {
+  // aether:// servers run on the Aether engine, not in a mihomo config (v2.2.1).
+  if (n.proto == Proto.aether) return false;
   try {
     return mihomoProxy(n, 'x') != null;
   } catch (_) {
@@ -174,6 +176,8 @@ Map<String, dynamic>? mihomoProxy(Node n, String name) {
       p['type'] = 'trojan';
       p['password'] = n.password;
       break;
+    case Proto.aether:
+      return null;
   }
   final sniName = n.sni.isNotEmpty ? n.sni : (n.host.isNotEmpty ? n.host : '');
   if (n.proto == Proto.trojan) {

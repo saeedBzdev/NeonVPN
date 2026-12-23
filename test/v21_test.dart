@@ -63,7 +63,7 @@ void main() {
       // share-link schemes, import formats and the manual-form field names)
       final tech = RegExp(r'\b(IP|VPN|HTTP|HTTPS|http|https|MASQUE|WireGuard|WARP|NAT64|SNI|TCP|obfs4|webtunnel|snowflake|lyrebird|OpenVPN'
           r'|Aether|aether|toml|Base64|JSON|YAML|Clash|SIP008|QR|UUID|TLS|ALPN|Reality|Obfs|obfs|UDP|MTU|gRPC|Flow|ID|Alter'
-          r'|vless|vmess|ss|trojan|hy2|tuic|xhttp|txt|conf|json|yaml)\b');
+          r'|vless|vmess|ss|trojan|hy2|tuic|xhttp|txt|conf|json|yaml|masque|wg|gool|peer|scan|turbo|balanced|thorough|verified|ironclad)\b');
       for (final e in S.table(AppLang.fa).entries) {
         final v = e.value.replaceAll(tech, '');
         expect(latin.hasMatch(v), isFalse, reason: 'untranslated fa string ${e.key}: ${e.value}');

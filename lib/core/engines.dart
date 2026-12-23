@@ -11,6 +11,7 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'configs.dart';
+import 'links.dart';
 
 /// Engine families shown as the top row of the picker (Aether's are grouped under it).
 enum EngineFamily { mihomo, warp, gool, psiphon, tor, openvpn }
@@ -105,6 +106,49 @@ extension EngineX on Engine {
         EngineFamily.openvpn => 'OpenVPN · Mihomo',
         _ => '$label · Aether · Mihomo',
       };
+}
+
+/// Connection overrides an `aether://` server brings (v2.2.1): a pinned peer, a scan mode and an
+/// IP family. Empty values keep Aether's defaults.
+class AetherPeer {
+  const AetherPeer({this.peer = '', this.scan = '', this.ip = '', this.masqueSni = ''});
+
+  /// host:port of the WARP edge → `--peer`.
+  final String peer;
+
+  /// turbo | balanced | thorough | verified | ironclad → `--scan`.
+  final String scan;
+
+  /// v4 | v6 | both → `--ip`.
+  final String ip;
+
+  /// `--masque-sni` used when the Aether settings leave it empty.
+  final String masqueSni;
+
+  /// Extra arguments of the native `start` call.
+  Map<String, String> toArgs() => {'peer': peer, 'scan': scan, 'ip': ip};
+
+  @override
+  bool operator ==(Object other) =>
+      other is AetherPeer && other.peer == peer && other.scan == scan && other.ip == ip && other.masqueSni == masqueSni;
+
+  @override
+  int get hashCode => Object.hash(peer, scan, ip, masqueSni);
+}
+
+/// The Aether mode an `aether://` server asks for: `wg` → WireGuard, `gool` → gool,
+/// `masque` + `h2` → WARP HTTP/2, anything else → WARP HTTP/3.
+Engine aetherEngineFor(Node n) => switch (n.aetherProtocol) {
+      'wg' => Engine.wireguard,
+      'gool' => Engine.gool,
+      _ => n.aetherTransport == 'h2' ? Engine.warpH2 : Engine.warpH3,
+    };
+
+/// The native overrides of an `aether://` server; null for every other node.
+AetherPeer? aetherPeerOf(Node n) {
+  if (n.proto != Proto.aether) return null;
+  final host = n.server.contains(':') && !n.server.startsWith('[') ? '[${n.server}]' : n.server;
+  return AetherPeer(peer: '$host:${n.port}', scan: n.aetherScan, ip: n.aetherIp, masqueSni: n.sni);
 }
 
 /// User options of the Aether modes (Settings → Aether). Passed to the native side on connect; it

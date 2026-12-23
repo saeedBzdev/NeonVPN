@@ -56,7 +56,7 @@ class _AetherSettingsSheetState extends State<AetherSettingsSheet> {
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(12),
-                  color: c == value ? kViolet.withValues(alpha: 0.13) : Colors.white.withValues(alpha: 0.55),
+                  color: c == value ? kViolet.withValues(alpha: 0.13) : whiteA(0.55),
                   border: Border.all(
                     color: c == value ? kViolet.withValues(alpha: 0.7) : kInk.withValues(alpha: 0.08),
                     width: c == value ? 1.3 : 1,
@@ -78,7 +78,7 @@ class _AetherSettingsSheetState extends State<AetherSettingsSheet> {
   Widget _field(TextEditingController c, String hint, Key key) => Container(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(14),
-          color: Colors.white.withValues(alpha: 0.6),
+          color: whiteA(0.6),
           border: Border.all(color: kInk.withValues(alpha: 0.08)),
         ),
         padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -89,17 +89,17 @@ class _AetherSettingsSheetState extends State<AetherSettingsSheet> {
             controller: c,
             maxLines: 1,
             autocorrect: false,
-            style: const TextStyle(fontSize: 13, color: kInk),
+            style: TextStyle(fontSize: 13, color: kInk),
             decoration: InputDecoration(
               border: InputBorder.none,
               hintText: hint,
-              hintStyle: const TextStyle(fontSize: 12.5, color: kInkFaint),
+              hintStyle: TextStyle(fontSize: 12.5, color: kInkFaint),
             ),
           ),
         ),
       );
 
-  Text _title(String t) => Text(t, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: kInk));
+  Text _title(String t) => Text(t, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: kInk));
 
   @override
   Widget build(BuildContext context) {
@@ -129,9 +129,9 @@ class _AetherSettingsSheetState extends State<AetherSettingsSheet> {
                   ),
                   const SizedBox(height: 14),
                   Text(s.t('aetherSettings'),
-                      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: kInk)),
+                      style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: kInk)),
                   const SizedBox(height: 4),
-                  Text(s.t('aetherSettingsDesc'), style: const TextStyle(fontSize: 12, color: kInkSoft)),
+                  Text(s.t('aetherSettingsDesc'), style: TextStyle(fontSize: 12, color: kInkSoft)),
                   const SizedBox(height: 14),
                   _title(s.t('nat64')),
                   const SizedBox(height: 6),
@@ -148,7 +148,7 @@ class _AetherSettingsSheetState extends State<AetherSettingsSheet> {
                   const SizedBox(height: 14),
                   _title(s.t('torBridges')),
                   const SizedBox(height: 2),
-                  Text(s.t('torBridgesDesc'), style: const TextStyle(fontSize: 11.5, color: kInkFaint)),
+                  Text(s.t('torBridgesDesc'), style: TextStyle(fontSize: 11.5, color: kInkFaint)),
                   const SizedBox(height: 6),
                   _chips(s, 'bridges', 'bridges', AetherOptions.bridgeChoices, _o.torBridges,
                       (v) => _o = _o.copyWith(torBridges: v)),
@@ -172,7 +172,7 @@ class _AetherSettingsSheetState extends State<AetherSettingsSheet> {
                           border: Border.all(color: kViolet.withValues(alpha: 0.6), width: 1.3),
                         ),
                         child: Text(s.t('save'),
-                            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: kInk)),
+                            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: kInk)),
                       ),
                     ),
                   ),

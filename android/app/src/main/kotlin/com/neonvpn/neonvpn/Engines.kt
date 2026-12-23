@@ -111,6 +111,12 @@ object Engines {
         val torBridges: String = "auto",
         /** Optional bridge line of the user's own (obfs4 / webtunnel / snowflake). */
         val torBridgeLine: String = "",
+        /** v2.2.1: --peer host:port from an `aether://` server (empty = Aether scans its own list). */
+        val peer: String = "",
+        /** v2.2.1: --scan mode of the `aether://` link: turbo | balanced | thorough | verified | ironclad. */
+        val scan: String = "",
+        /** v2.2.1: --ip family of the `aether://` link: v4 | v6 | both. */
+        val ip: String = "",
     ) {
         fun normalized(): Options = Options(
             nat64 = nat64.trim().let { v ->
@@ -130,10 +136,27 @@ object Engines {
                 .joinToString(","),
             torBridges = if (torBridges in listOf("auto", "now", "off")) torBridges else "auto",
             torBridgeLine = torBridgeLine.lines().firstOrNull()?.trim().orEmpty(),
+            peer = peer.trim().let { v ->
+                val m = Regex("^(\\[[0-9A-Fa-f:]+\\]|[A-Za-z0-9.-]+):(\\d{1,5})$").matchEntire(v) ?: return@let ""
+                val port = m.groupValues[2].toIntOrNull() ?: 0
+                if (port in 1..65535) v else ""
+            },
+            scan = scan.trim().lowercase().let { v ->
+                if (v in SCAN_MODES) v else ""
+            },
+            ip = ip.trim().lowercase().let { v ->
+                if (v in IP_CHOICES) v else ""
+            },
         )
     }
 
     val NAT64_REGIONS = listOf("NL", "GB", "FI", "US")
+
+    /** --scan modes of Aether 2.5.0. */
+    val SCAN_MODES = listOf("turbo", "balanced", "thorough", "verified", "ironclad")
+
+    /** --ip choices of Aether 2.5.0. */
+    val IP_CHOICES = listOf("v4", "v6", "both")
 
     /**
      * Command line of the second core. [quick] = a reconnect after a network change: Aether may
@@ -171,6 +194,10 @@ object Engines {
         a += listOf("--bind", if (engine == PSIPHON_INSIDE || engine == TOR_INSIDE) side else main)
         if (tunnel) {
             a += if (quick) "--quick-reconnect" else "--no-quick-reconnect"
+            // v2.2.1: an `aether://` server pins the edge and scan profile.
+            if (o.peer.isNotEmpty()) a += listOf("--peer", o.peer)
+            if (o.scan.isNotEmpty()) a += listOf("--scan", o.scan)
+            if (o.ip.isNotEmpty()) a += listOf("--ip", o.ip)
             if (engine != WIREGUARD && o.masqueSni.isNotEmpty()) a += listOf("--masque-sni", o.masqueSni)
             // --handshake-via needs HTTP/3 (not with --h2 or -6).
             if (h3 && o.handshakeVia != "off") a += listOf("--handshake-via", o.handshakeVia)

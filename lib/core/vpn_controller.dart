@@ -14,12 +14,13 @@ import 'links.dart';
 import 'my_servers.dart';
 import 'net.dart';
 import 'openvpn.dart';
+import 'ping.dart';
 import 'reconnect.dart';
 import 'split.dart';
 import 'subscription.dart';
 
 export 'about.dart' show kMihomoVersion, kCoreLabel;
-export 'engines.dart' show Engine, EngineX, EngineFamily, AetherOptions, modesOf;
+export 'engines.dart' show Engine, EngineX, EngineFamily, AetherOptions, AetherPeer, modesOf;
 export 'openvpn.dart' show OpenVpnStore, OvpnServer;
 export 'split.dart' show SplitConfig, SplitMode, SplitStore, AppEntry;
 
@@ -349,6 +350,15 @@ class VpnController extends ChangeNotifier {
   Future<void> setEngine(Engine e) async {
     if (e == engine || !engines.contains(e)) return;
     if (phase == VpnPhase.connecting || phase == VpnPhase.disconnecting) return;
+    await _applyEngine(e);
+    if (phase == VpnPhase.connected) {
+      await disconnect();
+      await connect();
+    }
+  }
+
+  /// Stores [e] as the selected engine (and the last Aether mode) and tells the UI.
+  Future<void> _applyEngine(Engine e) async {
     engine = e;
     final p = await SharedPreferences.getInstance();
     await p.setString(kPrefEngine, e.id);
@@ -357,10 +367,27 @@ class VpnController extends ChangeNotifier {
       await p.setString('last_aether', e.id);
     }
     notifyListeners();
-    if (phase == VpnPhase.connected) {
-      await disconnect();
-      await connect();
-    }
+  }
+
+  /// The `aether://` server the Aether engine connects to: the fastest measured one, else the
+  /// first added. Null when "My servers" has none.
+  Node? aetherProfile() {
+    final list = [for (final s in my.items) if (s.node.proto == Proto.aether) s];
+    if (list.isEmpty) return null;
+    return sortByPing(list, node: (s) => s.node, pings: pings).first.node;
+  }
+
+  /// Points the engine at the added `aether://` servers: the mode their link asks for (MASQUE
+  /// HTTP/2 or HTTP/3, WireGuard, gool). Called right after "Add servers" imports one; returns
+  /// true when an Aether profile is in use now. A running connection is left alone.
+  Future<bool> useAetherServers() async {
+    if (phase == VpnPhase.connecting || phase == VpnPhase.disconnecting) return false;
+    final prof = aetherProfile();
+    if (prof == null) return false;
+    final want = aetherEngineFor(prof);
+    if (!engines.contains(want)) return false;
+    if (engine != want) await _applyEngine(want);
+    return true;
   }
 
   Future<List<Engine>> _engines() async {
@@ -663,35 +690,93 @@ class VpnController extends ChangeNotifier {
     await pings.putAll(byKey);
   }
 
-  /// Delay-tests the servers of the running session again (the "Test ping" button while
-  /// connected) and stores the results for the ping sort. Returns how many were tested.
-  Future<int> testPings({int timeoutMs = 5000}) async {
-    final api = _api;
-    if (pingTesting || phase != VpnPhase.connected || api == null || _session.isEmpty) return 0;
-    final nodes = _session;
-    final tags = [for (var i = 0; i < nodes.length; i++) nodeTag(i)];
+  /// "Test ping": measures every server of "My servers" — no VPN connection needed (v2.2.1).
+  ///
+  /// Plain TCP connects run in parallel straight from Dart ([probeNodes]); the round-trip is the
+  /// latency. Servers a TCP connect cannot judge (WireGuard, Hysteria2, TUIC: UDP only) stay
+  /// untested instead of being marked failed. While connected to mihomo, servers the running
+  /// session carries are still measured through the core (real end-to-end delay). Returns how
+  /// many servers were tested.
+  Future<int> testPings({int timeoutMs = kPingTimeoutMs}) async {
+    if (pingTesting) return 0;
+    final nodes = [for (final s in my.items) s.node];
+    if (nodes.isEmpty) return 0;
+    final api = phase == VpnPhase.connected ? _api : null;
+    final tags = <String, String>{};
+    if (api != null) {
+      for (var i = 0; i < _session.length; i++) {
+        tags[_session[i].key] = nodeTag(i);
+      }
+    }
+    final viaCore = [for (final n in nodes) if (api != null && tags.containsKey(n.key)) n];
+    final viaTcp = [
+      for (final n in nodes)
+        if (!(api != null && tags.containsKey(n.key)) && tcpProbeable(n.proto)) n
+    ];
+    final total = viaCore.length + viaTcp.length;
+    if (total == 0) return 0;
+    final results = <String, int?>{};
     pingTesting = true;
     pingDone = 0;
-    pingTotal = tags.length;
+    pingTotal = total;
     notifyListeners();
     try {
-      final m = <String, int?>{};
-      await Future.wait([
-        for (final t in tags)
-          api.delay(t, timeoutMs: timeoutMs).catchError((_) => null).then((d) {
-            m[t] = d;
-            if (pingTesting) {
+      final core = <Future<void>>[];
+      if (api != null) {
+        for (final n in viaCore) {
+          core.add(api.delay(tags[n.key]!, timeoutMs: timeoutMs).catchError((_) => null).then((d) {
+            results[n.key] = d;
+            if (pingTesting && pingDone < pingTotal) {
               pingDone++;
               notifyListeners();
             }
-          }),
-      ]);
-      await _rememberPings(nodes, m);
-      return tags.length;
+          }));
+        }
+      }
+      final probed = viaTcp.isEmpty
+          ? const <String, int?>{}
+          : await probeNodes(
+              viaTcp,
+              timeoutMs: timeoutMs,
+              resolve: hostResolver,
+              onProgress: (done, _) {
+                final d = viaCore.length + done;
+                if (pingTesting && d > pingDone) {
+                  pingDone = d > total ? total : d;
+                  notifyListeners();
+                }
+              },
+            );
+      await Future.wait(core);
+      results.addAll(probed);
+      await pings.putAll(results);
+      return results.length;
     } finally {
       pingTesting = false;
       notifyListeners();
     }
+  }
+
+  /// "My servers" whose measured ping failed or is at/above [maxMs] (default [kWeakPingMs]).
+  /// Only servers with a measurement are listed: untested ones and UDP-only protocols that were
+  /// never measured are left alone.
+  List<MyServer> weakServers({int maxMs = kWeakPingMs}) {
+    final out = <MyServer>[];
+    for (final s in my.items) {
+      final k = s.node.key;
+      if (!pings.has(k)) continue;
+      if (isWeakPing(pings.ms(k), maxMs: maxMs)) out.add(s);
+    }
+    return out;
+  }
+
+  /// Removes every server [weakServers] lists and returns how many were removed.
+  Future<int> removeWeakServers({int maxMs = kWeakPingMs}) async {
+    final weak = weakServers(maxMs: maxMs);
+    if (weak.isEmpty) return 0;
+    final n = await my.removeMany([for (final s in weak) s.id]);
+    await pings.forget([for (final s in weak) s.node.key]);
+    return n;
   }
 
   /// OpenVPN engine: a fresh-enough VPN Gate list, the best [kOvpnCandidates] servers handed to the
@@ -716,7 +801,18 @@ class VpnController extends ChangeNotifier {
   /// Aether modes (WARP, gool, Psiphon, Tor) and OpenVPN: the native service starts the second core,
   /// then mihomo with a chain config whose single proxy (n0) is its SOCKS5 exit.
   Future<void> _connectChain({Msg? starting}) async {
-    final e = engine;
+    var e = engine;
+    // An added `aether://` server brings its own profile: its peer / scan / IP family, and the
+    // mode the link asks for (MASQUE h2 or h3, WireGuard, gool).
+    final prof = e.isAether ? aetherProfile() : null;
+    final peer = prof == null ? const AetherPeer() : aetherPeerOf(prof)!;
+    if (prof != null) {
+      final want = aetherEngineFor(prof);
+      if (want != e && engines.contains(want)) {
+        e = want;
+        await _applyEngine(e);
+      }
+    }
     _session = const [];
     final secret = _randomSecret();
     final p = await SharedPreferences.getInstance();
@@ -724,7 +820,13 @@ class VpnController extends ChangeNotifier {
     _api = ClashApi(secret, port: apiPort);
     await _ch.invokeMethod('writeConfig', {'core': 'mihomo', 'config': buildChainConfig(secret: secret)});
     _detail(starting ?? (e.family == EngineFamily.tor ? Msg.startingTor : Msg.startingCore), e.label);
-    await _ch.invokeMethod('start', {'core': 'mihomo', 'engine': e.id, ...aether.toArgs()});
+    await _ch.invokeMethod('start', {
+      'core': 'mihomo',
+      'engine': e.id,
+      ...aether.toArgs(),
+      ...peer.toArgs(),
+      if (peer.masqueSni.isNotEmpty && aether.masqueSni.isEmpty) 'masqueSni': peer.masqueSni,
+    });
     if (!await _waitNative({'core'}, e.startTimeout)) return;
     if (!await _waitApi()) {
       await _abort(Msg.apiNoResponse, kCoreLabel);

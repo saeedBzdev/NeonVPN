@@ -93,6 +93,10 @@ class MainActivity : FlutterActivity() {
                             .putExtra(NeonVpnService.EXTRA_MASQUE_SNI, call.argument<String>("masqueSni") ?: "")
                             .putExtra(NeonVpnService.EXTRA_TOR_BRIDGES, call.argument<String>("torBridges") ?: "auto")
                             .putExtra(NeonVpnService.EXTRA_TOR_BRIDGE_LINE, call.argument<String>("torBridgeLine") ?: "")
+                            // v2.2.1: `aether://` servers pin peer / scan mode / IP family.
+                            .putExtra(NeonVpnService.EXTRA_PEER, call.argument<String>("peer") ?: "")
+                            .putExtra(NeonVpnService.EXTRA_SCAN, call.argument<String>("scan") ?: "")
+                            .putExtra(NeonVpnService.EXTRA_IP, call.argument<String>("ip") ?: "")
                         NeonVpnService.setState("starting")
                         NeonVpnService.error = ""
                         if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)

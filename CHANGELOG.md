@@ -1,5 +1,18 @@
 # Changelog
 
+## [2.2.1] - 2026-12-23
+
+Version 2.2.1 (build 16).
+
+- **My servers, separate from subscriptions.** «Servers» now lists only the servers you added yourself; subscription servers stay in the picker. Home has a new **My servers** tile next to Mihomo / Aether / OpenVPN with the server count, and it opens the list. Servers are no longer merged with subscription nodes.
+- **Test ping works without a VPN connection.** The delay is measured with parallel TCP connects (domain names are resolved over DoH; up to 16 at a time, 3-second timeout). UDP-only protocols (Hysteria2, TUIC, WireGuard) cannot be measured this way and are shown as "untested", not failed. The result is saved so the list stays ping-sorted.
+- **Remove weak/broken servers.** After a ping round, one chip removes every server that failed or is above 900 ms, behind a confirmation dialog and with a result snackbar. Untested servers are never removed.
+- **`aether://` share links (full support).** e.g. `aether://162.159.198.37:443?protocol=masque&scan=balanced&ip=v4&transport=h2#A`: `protocol` (masque / wg / gool), `scan`, `ip`, `transport` (h2 / h3), `sni` and the name after `#` are all read. An added link becomes the Aether profile: the matching Aether mode (WARP HTTP/2 or HTTP/3, WireGuard, gool) is selected and `--peer`, `--scan`, `--ip` are passed to the native engine. A link that mixes `aether://` with ordinary share links adds all of them. Unknown/unsupported options show a clear message instead of being skipped silently; the Aether tab also accepts several links or an `aether.toml`.
+- **Dark / light theme.** A toggle at the top of home switches between the light and a new dark palette; the choice is saved (`neon_dark`) and restored on the next start.
+- **Performance & polish.** Ping tests run in parallel, a disconnected ping round no longer logs per-server chatter, fewer rebuilds while pinging, and the add-servers sheet surfaces the parser's own error for `aether://` and unsupported inputs.
+- All tests pass (unit + widget), `flutter analyze` is clean.
+
+**فارسی:** نسخه‌ی ۲٫۲٫۱: «سرورهای من» جدا از اشتراک‌ها. حالا فهرست «سرورها» فقط سرورهایی را نشان می‌دهد که خودتان اضافه کرده‌اید و سرورهای اشتراک در انتخابگر می‌مانند. در صفحه‌ی اصلی کنار میهومو/اتر/OpenVPN کاشی «سرورهای من» با تعداد سرورها اضافه شده که همین فهرست را باز می‌کند. «تست پینگ» بدون اتصال VPN کار می‌کند: تأخیر با اتصال‌های TCP موازی اندازه‌گیری می‌شود (دامنه‌ها با DoH، تا ۱۶ تای هم‌زمان با مهلت ۳ ثانیه)؛ پروتکل‌های UDPمحور (Hysteria2، TUIC، WireGuard) قابل اندازه‌گیری نیستند و «تست‌نشده» نشان داده می‌شوند نه ناموفق. بعد از تست پینگ، یک دکمه سرورهای ناموفق یا بالای ۹۰۰ میلی‌ثانیه را با تأیید و پیام نتیجه حذف می‌کند. لینک‌های `aether://` کامل پشتیبانی می‌شوند: پروتکل (masque / wg / gool)، scan، ip، transport (h2 / h3)، sni و نام بعد از # خوانده می‌شوند، حالت مناسب Aether انتخاب و `--peer`/`--scan`/`--ip` به موتور منتقل می‌شود؛ ورودی ترکیبی `aether://` و لینک‌های معمولی همه را اضافه می‌کند و گزینه‌های ناشناخته پیام خطای روشن می‌دهند. کلید تغییر تم تاریک/روشن بالای صفحه‌ی اصلی اضافه شده و انتخاب کاربر ذخیره می‌شود. تست پینگ موازی و بدون لاگ اضافه سریع‌تر است و همه‌ی تست‌ها و آنالیز سبز هستند.
 ## [2.2.0] - 2026-12-23
 
 Version 2.2.0 (build 15).

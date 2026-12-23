@@ -4,14 +4,67 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-/// Text colours on the light theme.
-const Color kInk = Color(0xFF1A1D3A);
-const Color kInkSoft = Color(0xFF5F6485);
-const Color kInkFaint = Color(0xFF9A9EB8);
-const Color kPageTop = Color(0xFFFFFFFF);
-const Color kPageBottom = Color(0xFFF1F3FA);
-const Color kViolet = Color(0xFF7B6CF6);
+/// Light or dark theme (v2.2.1). The palette getters below read [isDark] synchronously, so the
+/// app rebuilds its tree through this notifier ([NeonTheme.instance]) whenever it flips.
+bool _dark = false;
+bool get isDark => _dark;
+
+/// Theme switch, persisted under prefs key `neon_dark`.
+class NeonTheme extends ValueNotifier<bool> {
+  NeonTheme._() : super(false);
+  static final NeonTheme instance = NeonTheme._();
+  static const prefsKey = 'neon_dark';
+
+  /// True when a dark preference is saved (does not change the palette; used at startup).
+  Future<bool> load() async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      final d = p.getBool(prefsKey) ?? false;
+      _dark = d;
+      value = d;
+      return d;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> set(bool dark) async {
+    if (dark == value) return;
+    _dark = dark;
+    value = dark;
+    try {
+      final p = await SharedPreferences.getInstance();
+      await p.setBool(prefsKey, dark);
+    } catch (_) {}
+  }
+
+  Future<void> toggle() => set(!value);
+
+  /// Test / preview hook: switches the palette without touching prefs.
+  @visibleForTesting
+  void debugSet(bool dark) {
+    _dark = dark;
+    value = dark;
+  }
+}
+
+/// Text colours (light theme values; dark theme when [isDark]).
+Color get kInk => _dark ? const Color(0xFFECEEFF) : const Color(0xFF1A1D3A);
+Color get kInkSoft => _dark ? const Color(0xFFB0B6D8) : const Color(0xFF5F6485);
+Color get kInkFaint => _dark ? const Color(0xFF7F86AC) : const Color(0xFF9A9EB8);
+Color get kPageTop => _dark ? const Color(0xFF0B0F22) : const Color(0xFFFFFFFF);
+Color get kPageBottom => _dark ? const Color(0xFF070A18) : const Color(0xFFF1F3FA);
+
+/// Brand violet (a little brighter on the dark page).
+Color get kViolet => _dark ? const Color(0xFF9D91FF) : const Color(0xFF7B6CF6);
+
+/// Dialog / sheet paper.
+Color get kSheet => _dark ? const Color(0xFF1A1F3D) : const Color(0xFFFFFFFF);
+
+/// Translucent highlight: white on the light theme, a faint white haze over the dark glass.
+Color whiteA(double a) => Colors.white.withValues(alpha: _dark ? a * 0.16 : a);
 
 class Glass extends StatelessWidget {
   const Glass({
@@ -35,13 +88,18 @@ class Glass extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = tint ?? kViolet;
     final br = BorderRadius.circular(radius);
+    final base = _dark ? const Color(0xFF161B38) : Colors.white;
+    final mix = _dark ? 0.14 : 0.03;
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: br,
         boxShadow: shadow
             ? [
-                BoxShadow(color: const Color(0xFF1B1E4B).withValues(alpha: 0.045), blurRadius: 30, offset: const Offset(0, 8)),
-                BoxShadow(color: t.withValues(alpha: 0.07), blurRadius: 22, spreadRadius: -8, offset: const Offset(0, 4)),
+                BoxShadow(
+                    color: _dark ? Colors.black.withValues(alpha: 0.42) : const Color(0xFF1B1E4B).withValues(alpha: 0.045),
+                    blurRadius: 30,
+                    offset: const Offset(0, 8)),
+                BoxShadow(color: t.withValues(alpha: _dark ? 0.16 : 0.07), blurRadius: 22, spreadRadius: -8, offset: const Offset(0, 4)),
               ]
             : null,
       ),
@@ -56,13 +114,13 @@ class Glass extends StatelessWidget {
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
                 colors: [
-                  Color.lerp(Colors.white, t, 0.03)!.withValues(alpha: 0.82),
-                  Color.lerp(Colors.white, t, 0.06)!.withValues(alpha: 0.58),
-                  Color.lerp(Colors.white, t, 0.10)!.withValues(alpha: 0.70),
+                  Color.lerp(base, t, mix)!.withValues(alpha: _dark ? 0.78 : 0.82),
+                  Color.lerp(base, t, mix * 2)!.withValues(alpha: _dark ? 0.60 : 0.58),
+                  Color.lerp(base, t, mix * 3)!.withValues(alpha: _dark ? 0.70 : 0.70),
                 ],
                 stops: const [0, 0.55, 1],
               ),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.95), width: 1.2),
+              border: Border.all(color: _dark ? Colors.white.withValues(alpha: 0.13) : Colors.white.withValues(alpha: 0.95), width: 1.2),
             ),
             child: Stack(children: [
               // diagonal liquid reflection
@@ -74,7 +132,7 @@ class Glass extends StatelessWidget {
                         begin: const Alignment(-1, -1),
                         end: const Alignment(0.2, 0.4),
                         colors: [
-                          Colors.white.withValues(alpha: 0.55),
+                          Colors.white.withValues(alpha: _dark ? 0.07 : 0.55),
                           Colors.white.withValues(alpha: 0.0),
                         ],
                       ),
@@ -116,28 +174,35 @@ class PremiumGlassCard extends StatelessWidget {
     required this.child,
     this.radius = 24,
     this.padding = const EdgeInsets.all(6),
-    this.accent = kViolet,
+    this.accent,
     this.blur = 22,
   });
 
   final Widget child;
   final double radius;
   final EdgeInsetsGeometry padding;
-  final Color accent;
+
+  /// null = the theme's violet (read at build time, so it follows the dark/light switch).
+  final Color? accent;
   final double blur;
 
   static const double rim = 1.3;
 
   @override
   Widget build(BuildContext context) {
+    final accent = this.accent ?? kViolet;
     final outer = BorderRadius.circular(radius);
     final inner = BorderRadius.circular(radius - rim);
+    final base = _dark ? const Color(0xFF151A36) : Colors.white;
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: outer,
         boxShadow: [
-          BoxShadow(color: const Color(0xFF1B1E4B).withValues(alpha: 0.07), blurRadius: 28, offset: const Offset(0, 10)),
-          BoxShadow(color: accent.withValues(alpha: 0.10), blurRadius: 24, spreadRadius: -10, offset: const Offset(0, 6)),
+          BoxShadow(
+              color: _dark ? Colors.black.withValues(alpha: 0.5) : const Color(0xFF1B1E4B).withValues(alpha: 0.07),
+              blurRadius: 28,
+              offset: const Offset(0, 10)),
+          BoxShadow(color: accent.withValues(alpha: _dark ? 0.20 : 0.10), blurRadius: 24, spreadRadius: -10, offset: const Offset(0, 6)),
         ],
       ),
       child: ClipRRect(
@@ -151,11 +216,17 @@ class PremiumGlassCard extends StatelessWidget {
               gradient: LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: [
-                  Colors.white.withValues(alpha: 0.98),
-                  Color.lerp(Colors.white, accent, 0.18)!.withValues(alpha: 0.55),
-                  accent.withValues(alpha: 0.30),
-                ],
+                colors: _dark
+                    ? [
+                        Colors.white.withValues(alpha: 0.22),
+                        Color.lerp(const Color(0xFF20264C), accent, 0.35)!.withValues(alpha: 0.75),
+                        accent.withValues(alpha: 0.55),
+                      ]
+                    : [
+                        Colors.white.withValues(alpha: 0.98),
+                        Color.lerp(Colors.white, accent, 0.18)!.withValues(alpha: 0.55),
+                        accent.withValues(alpha: 0.30),
+                      ],
                 stops: const [0, 0.55, 1],
               ),
             ),
@@ -168,17 +239,24 @@ class PremiumGlassCard extends StatelessWidget {
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
-                    colors: [
-                      Colors.white.withValues(alpha: 0.62),
-                      Color.lerp(Colors.white, accent, 0.05)!.withValues(alpha: 0.38),
-                      Color.lerp(Colors.white, accent, 0.09)!.withValues(alpha: 0.48),
-                    ],
+                    colors: _dark
+                        ? [
+                            Color.lerp(base, accent, 0.10)!.withValues(alpha: 0.80),
+                            Color.lerp(base, accent, 0.06)!.withValues(alpha: 0.66),
+                            Color.lerp(base, accent, 0.12)!.withValues(alpha: 0.74),
+                          ]
+                        : [
+                            Colors.white.withValues(alpha: 0.62),
+                            Color.lerp(Colors.white, accent, 0.05)!.withValues(alpha: 0.38),
+                            Color.lerp(Colors.white, accent, 0.09)!.withValues(alpha: 0.48),
+                          ],
                     stops: const [0, 0.6, 1],
                   ),
                 ),
                 child: Stack(children: [
                   // top specular highlight
-                  Positioned(
+                  if (!_dark)
+                    Positioned(
                     left: 0,
                     right: 0,
                     top: 0,
@@ -240,7 +318,7 @@ class _AuroraBackgroundState extends State<AuroraBackground> with SingleTickerPr
       builder: (context, accent, _) => AnimatedBuilder(
         animation: _c,
         builder: (context, _) => CustomPaint(
-          painter: _AuroraPainter(_c.value * 2 * math.pi, accent ?? widget.accent),
+          painter: _AuroraPainter(_c.value * 2 * math.pi, accent ?? widget.accent, _dark),
           size: Size.infinite,
         ),
       ),
@@ -249,19 +327,23 @@ class _AuroraBackgroundState extends State<AuroraBackground> with SingleTickerPr
 }
 
 class _AuroraPainter extends CustomPainter {
-  _AuroraPainter(this.t, this.accent);
+  _AuroraPainter(this.t, this.accent, this.dark);
   final double t;
   final Color accent;
+  final bool dark;
 
   @override
   void paint(Canvas canvas, Size s) {
+    final dark = _dark;
     canvas.drawRect(
         Offset.zero & s,
         Paint()
-          ..shader = const LinearGradient(
+          ..shader = LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [kPageTop, Color(0xFFF8F9FD), kPageBottom],
+            colors: dark
+                ? [kPageTop, const Color(0xFF0A0E20), kPageBottom]
+                : [kPageTop, const Color(0xFFF8F9FD), kPageBottom],
           ).createShader(Offset.zero & s));
     void blob(Offset o, double r, Color c) {
       canvas.drawCircle(
@@ -273,14 +355,15 @@ class _AuroraPainter extends CustomPainter {
     }
 
     final w = s.width, h = s.height;
+    final k = dark ? 1.9 : 1.0;
     blob(Offset(w * (0.15 + 0.08 * math.sin(t)), h * (0.16 + 0.05 * math.cos(t * 2))), w * 0.45,
-        const Color(0xFF9D8CFF).withValues(alpha: 0.16));
+        const Color(0xFF9D8CFF).withValues(alpha: 0.16 * k));
     blob(Offset(w * (0.88 + 0.06 * math.cos(t)), h * (0.40 + 0.06 * math.sin(t))), w * 0.42,
-        accent.withValues(alpha: 0.14));
+        accent.withValues(alpha: 0.14 * k));
     blob(Offset(w * (0.3 + 0.1 * math.sin(t + 2)), h * (0.88 + 0.03 * math.cos(t))), w * 0.5,
-        const Color(0xFF6CC8FF).withValues(alpha: 0.12));
+        const Color(0xFF6CC8FF).withValues(alpha: 0.12 * k));
   }
 
   @override
-  bool shouldRepaint(covariant _AuroraPainter o) => o.t != t || o.accent != accent;
+  bool shouldRepaint(covariant _AuroraPainter o) => o.t != t || o.accent != accent || o.dark != dark;
 }

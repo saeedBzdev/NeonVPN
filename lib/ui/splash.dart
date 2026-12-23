@@ -94,7 +94,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
                             child: Text(
                               s.t('appName'),
                               key: const Key('splash-title'),
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 30,
                                 fontWeight: FontWeight.w700,
                                 color: kInk,
@@ -108,7 +108,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
                           opacity: sub,
                           child: Text(
                             s.fa ? 'Neon VPN · ${s.t('tagline')}' : s.t('tagline'),
-                            style: const TextStyle(fontSize: 14, color: kInkSoft),
+                            style: TextStyle(fontSize: 14, color: kInkSoft),
                           ),
                         ),
                       ],

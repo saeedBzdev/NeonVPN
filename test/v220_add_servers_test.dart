@@ -744,10 +744,21 @@ assigned_endpoint = "162.159.192.1:2408"
       expect(find.text('410 ms'), findsOneWidget);
       expect(find.text('Failed'), findsOneWidget);
 
-      // Test ping needs a connection: while disconnected it only explains that
+      // v2.2.1: Test ping works without a connection: no "Connect first" gate any more.
+      vpn.hostResolver = (h) async => const [];
       await t.tap(find.byKey(const Key('test-ping')));
-      await t.pump(const Duration(milliseconds: 300));
-      expect(find.textContaining('Connect first'), findsOneWidget);
+      await t.pump(const Duration(milliseconds: 50));
+      for (var i = 0; i < 60 && vpn.pingTesting; i++) {
+        await t.pump(const Duration(milliseconds: 50));
+      }
+      expect(vpn.pingTesting, isFalse);
+      expect(find.textContaining('Connect first'), findsNothing);
+      // the three domains did not resolve, so every probe failed and all rows sort as failed
+      expect(vpn.pings.ms(fast.key), isNull);
+      await t.pump(const Duration(milliseconds: 50));
+      // restore the earlier latencies so the ordering assertions below stay meaningful
+      await vpn.pings.putAll({slow.key: 410, fast.key: 60, dead.key: null});
+      await t.pump();
 
       // sort by name: Dead, Fast, Slow
       await t.tap(find.byKey(const Key('sort-name')));

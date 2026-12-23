@@ -59,7 +59,7 @@ class TelegramGlassPainter extends CustomPainter {
         ..shader = RadialGradient(
           center: const Alignment(0.2, 1.1),
           radius: 0.75,
-          colors: [Colors.white.withValues(alpha: 0.35), Colors.white.withValues(alpha: 0)],
+          colors: [whiteA(0.35), whiteA(0)],
         ).createShader(rect),
     );
     // paper plane (own simple glyph)
@@ -78,7 +78,7 @@ class TelegramGlassPainter extends CustomPainter {
         ..color = const Color(0xFF0B5FA8).withValues(alpha: 0.35)
         ..maskFilter = MaskFilter.blur(BlurStyle.normal, d * 0.03),
     );
-    canvas.drawPath(plane, Paint()..color = Colors.white.withValues(alpha: 0.97));
+    canvas.drawPath(plane, Paint()..color = whiteA(0.97));
     // fold line
     canvas.drawLine(
       p(0.425, 0.575),
@@ -96,7 +96,7 @@ class TelegramGlassPainter extends CustomPainter {
         ..shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Colors.white.withValues(alpha: 0.75), Colors.white.withValues(alpha: 0)],
+          colors: [whiteA(0.75), whiteA(0)],
         ).createShader(hl),
     );
     // bright rim
@@ -107,11 +107,11 @@ class TelegramGlassPainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = d * 0.045
         ..shader = SweepGradient(colors: [
-          Colors.white.withValues(alpha: 0.95),
-          Colors.white.withValues(alpha: 0.25),
-          Colors.white.withValues(alpha: 0.7),
-          Colors.white.withValues(alpha: 0.25),
-          Colors.white.withValues(alpha: 0.95),
+          whiteA(0.95),
+          whiteA(0.25),
+          whiteA(0.7),
+          whiteA(0.25),
+          whiteA(0.95),
         ]).createShader(rect),
     );
   }
@@ -122,13 +122,16 @@ class TelegramGlassPainter extends CustomPainter {
 
 /// «ساخته شده توسط saeedbzdev» + glass Telegram icon (splash + maker box).
 class MakerLine extends StatelessWidget {
-  const MakerLine({super.key, this.fontSize = 13, this.iconSize = 20, this.color = kInkSoft});
+  const MakerLine({super.key, this.fontSize = 13, this.iconSize = 20, this.color});
   final double fontSize, iconSize;
-  final Color color;
+
+  /// null = the theme's soft ink.
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
     final s = Strings.of(context);
+    final color = this.color ?? kInkSoft;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -226,13 +229,13 @@ class AboutSheet extends StatelessWidget {
                     child: Image.asset('assets/images/app_icon.png', width: 76, height: 76, filterQuality: FilterQuality.medium),
                   ),
                 ),
-                const SizedBox(height: 12),
+                SizedBox(height: 12),
                 Text(
                   s.t('appName'),
-                  style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: kInk),
+                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: kInk),
                 ),
                 if (s.fa)
-                  const Text('Neon VPN', style: TextStyle(fontSize: 13, color: kInkSoft, fontWeight: FontWeight.w500)),
+                  Text('Neon VPN', style: TextStyle(fontSize: 13, color: kInkSoft, fontWeight: FontWeight.w500)),
                 const SizedBox(height: 6),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
@@ -243,7 +246,7 @@ class AboutSheet extends StatelessWidget {
                   child: Text(
                     s.t('version').replaceAll('{}', kAppVersion),
                     key: const Key('about-version'),
-                    style: const TextStyle(fontSize: 12, color: kViolet, fontWeight: FontWeight.w700),
+                    style: TextStyle(fontSize: 12, color: kViolet, fontWeight: FontWeight.w700),
                   ),
                 ),
                 const SizedBox(height: 4),
@@ -251,13 +254,13 @@ class AboutSheet extends StatelessWidget {
                   '$kCoreLabel v$kMihomoVersion',
                   key: const Key('about-core'),
                   textDirection: TextDirection.ltr,
-                  style: const TextStyle(fontSize: 11.5, color: kInkSoft, fontWeight: FontWeight.w500),
+                  style: TextStyle(fontSize: 11.5, color: kInkSoft, fontWeight: FontWeight.w500),
                 ),
                 const SizedBox(height: 10),
                 Text(
                   s.t('aboutDesc'),
                   textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 13, color: kInkSoft, height: 1.5),
+                  style: TextStyle(fontSize: 13, color: kInkSoft, height: 1.5),
                 ),
                 const SizedBox(height: 16),
                 _AboutRow(
@@ -291,7 +294,7 @@ class AboutSheet extends StatelessWidget {
                   onTap: () => showLicenceSheet(context, onOpen),
                 ),
                 const SizedBox(height: 14),
-                const MakerLine(fontSize: 12, iconSize: 16, color: kInkFaint),
+                MakerLine(fontSize: 12, iconSize: 16, color: kInkFaint),
               ],
             ),
           ),
@@ -313,7 +316,7 @@ class _GlyphCircle extends StatelessWidget {
         decoration: BoxDecoration(
           shape: BoxShape.circle,
           gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: colors),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.7), width: 1.2),
+          border: Border.all(color: whiteA(0.7), width: 1.2),
           boxShadow: [BoxShadow(color: colors.last.withValues(alpha: 0.3), blurRadius: 10, offset: const Offset(0, 3))],
         ),
         child: Icon(icon, size: 18, color: Colors.white),
@@ -335,14 +338,14 @@ class _AboutRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(16),
-          color: Colors.white.withValues(alpha: 0.55),
+          color: whiteA(0.55),
           border: Border.all(color: kInk.withValues(alpha: 0.08)),
         ),
         child: Row(
           children: [
             leading,
             const SizedBox(width: 12),
-            Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: kInk)),
+            Text(title, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: kInk)),
             const SizedBox(width: 10),
             Expanded(
               child: Align(
@@ -360,8 +363,8 @@ class _AboutRow extends StatelessWidget {
               ),
             ),
             if (onTap != null) ...[
-              const SizedBox(width: 6),
-              const Directionality(
+              SizedBox(width: 6),
+              Directionality(
                 textDirection: TextDirection.ltr,
                 child: Icon(Icons.open_in_new_rounded, size: 15, color: kInkFaint),
               ),

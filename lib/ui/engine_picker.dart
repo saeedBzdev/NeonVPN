@@ -26,7 +26,13 @@ class EngineRow extends StatelessWidget {
     this.lastAether,
     this.enabled = true,
     this.detail,
+    this.myServers,
+    this.onMyServers,
   });
+
+  /// Count of the user's own servers ("My servers"); shows that tile next to the engines when set.
+  final int? myServers;
+  final VoidCallback? onMyServers;
 
   /// Replaces the hint under the card (OpenVPN: the server in use).
   final String? detail;
@@ -128,6 +134,10 @@ class EngineRow extends StatelessWidget {
                         ],
                       ],
                     ),
+                    if (myServers != null && onMyServers != null) ...[
+                      const SizedBox(height: 5),
+                      _MyServersTile(count: myServers!, onTap: onMyServers!),
+                    ],
                     if (isAether) ...[
                       const SizedBox(height: 5),
                       Row(
@@ -174,7 +184,7 @@ class EngineRow extends StatelessWidget {
                 detail ?? s.t('engineHint_${selected.id}'),
                 key: const Key('engine-hint'),
                 textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 11.5, color: kInkFaint),
+                style: TextStyle(fontSize: 11.5, color: kInkFaint),
               ),
             ],
           ),
@@ -310,7 +320,7 @@ class _ModeChip extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(13),
-            color: selected ? tint.withValues(alpha: 0.13) : Colors.white.withValues(alpha: 0.5),
+            color: selected ? tint.withValues(alpha: 0.13) : whiteA(0.5),
             border: Border.all(
               color: selected ? tint.withValues(alpha: 0.7) : kInk.withValues(alpha: 0.07),
               width: selected ? 1.3 : 1,
@@ -328,6 +338,66 @@ class _ModeChip extends StatelessWidget {
                 color: selected ? Color.lerp(tint, kInk, 0.35) : kInkSoft,
               ),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// v2.2.1: "My servers" tile — the user's own servers, separate from the subscriptions. Sits in the
+/// engine card next to the engine tiles and shows how many servers were added.
+class _MyServersTile extends StatelessWidget {
+  const _MyServersTile({required this.count, required this.onTap});
+  final int count;
+  final VoidCallback onTap;
+
+  static const _tint = Color(0xFF6B5CE7);
+
+  @override
+  Widget build(BuildContext context) {
+    final s = Strings.of(context);
+    final label = s.t('myServers');
+    return Semantics(
+      button: true,
+      label: '$label: ${s.digits('$count')}',
+      child: GestureDetector(
+        key: const Key('my-servers-tile'),
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Glass(
+          radius: 17,
+          blur: 10,
+          tint: _tint,
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(Icons.dns_rounded, size: 18, color: _tint),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: kInk),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1.5),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(9),
+                  color: _tint.withValues(alpha: 0.16),
+                ),
+                child: Text(
+                  s.digits('$count'),
+                  key: const Key('my-servers-count'),
+                  textDirection: TextDirection.ltr,
+                  style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: _tint),
+                ),
+              ),
+            ],
           ),
         ),
       ),

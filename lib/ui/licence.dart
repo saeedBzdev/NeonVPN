@@ -49,16 +49,16 @@ class LicenceSheet extends StatelessWidget {
                   ),
                   const SizedBox(height: 14),
                   Text('${s.t('licence')} · $kAppLicense',
-                      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: kInk)),
+                      style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: kInk)),
                   const SizedBox(height: 8),
-                  Text(s.t('licenceDesc'), style: const TextStyle(fontSize: 13, color: kInkSoft, height: 1.5)),
+                  Text(s.t('licenceDesc'), style: TextStyle(fontSize: 13, color: kInkSoft, height: 1.5)),
                   _Link(url: kSourceUrl, onOpen: onOpen),
                   _Link(url: kAgplUrl, onOpen: onOpen),
                   _TextLink(label: 'LICENSE (AGPL-3.0)', asset: '$kLicenceDir/AGPL-3.0.txt'),
                   Text('Neon VPN v$kAppVersion · © $kMakerId',
-                      textDirection: TextDirection.ltr, style: const TextStyle(fontSize: 11.5, color: kInkFaint)),
+                      textDirection: TextDirection.ltr, style: TextStyle(fontSize: 11.5, color: kInkFaint)),
                   const SizedBox(height: 14),
-                  Text(s.t('thirdParty'), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: kInk)),
+                  Text(s.t('thirdParty'), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: kInk)),
                   const SizedBox(height: 6),
                   for (final t in kThirdParty)
                     Padding(
@@ -75,9 +75,9 @@ class LicenceSheet extends StatelessWidget {
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Text(t.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5, color: kInk)),
+                                    Text(t.name, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5, color: kInk)),
                                     Text('${t.role} · ${t.url.replaceFirst('https://', '')}',
-                                        style: const TextStyle(fontSize: 11.5, color: kInkSoft)),
+                                        style: TextStyle(fontSize: 11.5, color: kInkSoft)),
                                     for (final a in t.texts)
                                       _TextLink(label: a.split('/').last, asset: a, small: true),
                                   ],
@@ -90,7 +90,7 @@ class LicenceSheet extends StatelessWidget {
                                   borderRadius: BorderRadius.circular(8),
                                 ),
                                 child: Text(t.license,
-                                    style: const TextStyle(fontSize: 11, color: kViolet, fontWeight: FontWeight.w700)),
+                                    style: TextStyle(fontSize: 11, color: kViolet, fontWeight: FontWeight.w700)),
                               ),
                             ],
                           ),
@@ -120,7 +120,7 @@ class _Link extends StatelessWidget {
           child: Text(
             url.replaceFirst('https://', ''),
             textDirection: TextDirection.ltr,
-            style: const TextStyle(fontSize: 13, color: kViolet, fontWeight: FontWeight.w700, decoration: TextDecoration.underline),
+            style: TextStyle(fontSize: 13, color: kViolet, fontWeight: FontWeight.w700, decoration: TextDecoration.underline),
           ),
         ),
       );
@@ -171,8 +171,8 @@ class LicenceTextPage extends StatelessWidget {
                     GestureDetector(
                       key: const Key('licence-text-back'),
                       onTap: () => Navigator.of(context).maybePop(),
-                      child: const Padding(
-                        padding: EdgeInsets.all(12),
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
                         child: Icon(Icons.arrow_back_rounded, size: 22, color: kInk),
                       ),
                     ),
@@ -180,7 +180,7 @@ class LicenceTextPage extends StatelessWidget {
                       child: Text(title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: kInk)),
+                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: kInk)),
                     ),
                   ]),
                 ),
@@ -193,7 +193,7 @@ class LicenceTextPage extends StatelessWidget {
                         padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
                         itemCount: lines.length,
                         itemBuilder: (_, i) => Text(lines[i],
-                            style: const TextStyle(fontSize: 11, height: 1.35, color: kInkSoft, fontFamily: 'monospace')),
+                            style: TextStyle(fontSize: 11, height: 1.35, color: kInkSoft, fontFamily: 'monospace')),
                       );
                     },
                   ),

@@ -31,6 +31,9 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   VpnController get vpn => widget.vpn;
 
+  /// Controller + "My servers" (the home tile shows their count).
+  late final Listenable _listen = Listenable.merge([vpn, vpn.my]);
+
   @override
   void initState() {
     super.initState();
@@ -70,7 +73,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final s = Strings.of(context);
     return ListenableBuilder(
-      listenable: vpn,
+      listenable: _listen,
       builder: (context, _) {
         final p = vpn.phase;
         final accent = phaseColor(p);
@@ -118,7 +121,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                                 const SizedBox(width: 8),
                                 Text(
                                   s.t('appName'),
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontWeight: FontWeight.w700,
                                     fontSize: 16,
                                     letterSpacing: 0.2,
@@ -129,6 +132,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                             ),
                           ),
                           const Spacer(),
+                          _GlassIconButton(
+                            key: const Key('theme-toggle'),
+                            icon: isDark ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
+                            tooltip: s.t(isDark ? 'themeLight' : 'themeDark'),
+                            onTap: () => NeonTheme.instance.toggle(),
+                          ),
+                          const SizedBox(width: 8),
                           _GlassIconButton(
                             key: const Key('settings'),
                             icon: Icons.tune_rounded,
@@ -179,7 +189,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                                 textAlign: TextAlign.center,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(color: kInkSoft, fontSize: 13.5),
+                                style: TextStyle(color: kInkSoft, fontSize: 13.5),
                               ),
                             ),
                             if (connected) ...[const SizedBox(width: 8), PingChip(ping: vpn.ping, accent: accent)],
@@ -199,6 +209,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                           : null,
                       enabled: p == VpnPhase.disconnected || p == VpnPhase.connected,
                       onSelect: vpn.setEngine,
+                      myServers: vpn.my.items.length,
+                      onMyServers: () => showServersSheet(context, vpn),
                     ),
                     // four server lists of the Mihomo engine, side by side in one glass card
                     // (no AnimatedSize here: the page is measured with IntrinsicHeight)
@@ -360,7 +372,7 @@ class _TrafficCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(label, style: const TextStyle(fontSize: 11.5, color: kInkSoft, height: 1.2)),
+                Text(label, style: TextStyle(fontSize: 11.5, color: kInkSoft, height: 1.2)),
                 // numbers + units always read left-to-right
                 Directionality(
                   textDirection: TextDirection.ltr,
@@ -369,7 +381,7 @@ class _TrafficCard extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.fade,
                     softWrap: false,
-                    style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: kInk, height: 1.3),
+                    style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: kInk, height: 1.3),
                   ),
                 ),
                 Directionality(
@@ -378,7 +390,7 @@ class _TrafficCard extends StatelessWidget {
                     total,
                     maxLines: 1,
                     softWrap: false,
-                    style: const TextStyle(fontSize: 11, color: kInkFaint, height: 1.2),
+                    style: TextStyle(fontSize: 11, color: kInkFaint, height: 1.2),
                   ),
                 ),
               ],
@@ -415,7 +427,7 @@ class _IpCard extends StatelessWidget {
               if (info == null)
                 Text(
                   s.t('checkingIp'),
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: kInk),
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: kInk),
                 )
               else
                 Directionality(
@@ -423,13 +435,13 @@ class _IpCard extends StatelessWidget {
                   child: Text(
                     maskIp(info.ip),
                     key: const Key('ip-text'),
-                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, letterSpacing: 0.3, color: kInk),
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, letterSpacing: 0.3, color: kInk),
                   ),
                 ),
               if (info != null && (info.country.isNotEmpty || info.countryCode.isNotEmpty))
                 Text(
                   info.country.isNotEmpty ? info.country : info.countryCode,
-                  style: const TextStyle(fontSize: 12.5, color: kInkSoft),
+                  style: TextStyle(fontSize: 12.5, color: kInkSoft),
                 ),
             ],
           ),
@@ -440,13 +452,14 @@ class _IpCard extends StatelessWidget {
 }
 
 class _GlassIconButton extends StatelessWidget {
-  const _GlassIconButton({super.key, required this.icon, required this.onTap});
+  const _GlassIconButton({super.key, required this.icon, required this.onTap, this.tooltip});
   final IconData icon;
   final VoidCallback onTap;
+  final String? tooltip;
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
+    final button = GestureDetector(
       onTap: onTap,
       child: Glass(
         radius: 22,
@@ -454,6 +467,7 @@ class _GlassIconButton extends StatelessWidget {
         child: Icon(icon, size: 22, color: kInk),
       ),
     );
+    return tooltip == null ? button : Tooltip(message: tooltip!, child: button);
   }
 }
 
@@ -535,7 +549,7 @@ class SettingsSheet extends StatelessWidget {
                       ),
                     ],
                     const SizedBox(height: 8),
-                    Text(s.t('tileHint'), style: const TextStyle(fontSize: 11.5, color: kInkFaint, height: 1.4)),
+                    Text(s.t('tileHint'), style: TextStyle(fontSize: 11.5, color: kInkFaint, height: 1.4)),
                     const SizedBox(height: 14),
                     if (vpn.engine.usesServerLists) ...[
                     _SettingsRow(
@@ -551,7 +565,7 @@ class SettingsSheet extends StatelessWidget {
                         Expanded(
                           child: Text(
                             '${s.t('servers', vpn.sub.nodes.length)}\n${s.t('updated').replaceAll('{}', s.ago(vpn.sub.updatedAt))}',
-                            style: const TextStyle(fontSize: 12.5, height: 1.6, color: kInkSoft),
+                            style: TextStyle(fontSize: 12.5, height: 1.6, color: kInkSoft),
                           ),
                         ),
                         TextButton(
@@ -571,7 +585,7 @@ class SettingsSheet extends StatelessWidget {
                             child: Text(
                               '${s.t('ovpnServers', vpn.ovpn.servers.length)}\n${s.t('updated').replaceAll('{}', s.ago(vpn.ovpn.updatedAt))}',
                               key: const Key('ovpn-servers'),
-                              style: const TextStyle(fontSize: 12.5, height: 1.6, color: kInkSoft),
+                              style: TextStyle(fontSize: 12.5, height: 1.6, color: kInkSoft),
                             ),
                           ),
                           TextButton(
@@ -591,7 +605,7 @@ class SettingsSheet extends StatelessWidget {
                             '${s.t('version').replaceAll('{}', kAppVersion)} · $kCoreLabel v$kMihomoVersion'
                             '${vpn.engine == Engine.mihomo ? '' : ' · ${vpn.engine.label}'}',
                             key: const Key('core-version'),
-                            style: const TextStyle(fontSize: 11.5, color: kInkFaint),
+                            style: TextStyle(fontSize: 11.5, color: kInkFaint),
                           ),
                         ),
                         TextButton.icon(
@@ -634,24 +648,24 @@ class SettingsSheet extends StatelessWidget {
                         padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 12),
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(16),
-                          color: Colors.white.withValues(alpha: 0.55),
+                          color: whiteA(0.55),
                           border: Border.all(color: kInk.withValues(alpha: 0.08)),
                         ),
                         child: Row(
                           children: [
-                            const Icon(Icons.info_outline_rounded, size: 19, color: kViolet),
+                            Icon(Icons.info_outline_rounded, size: 19, color: kViolet),
                             const SizedBox(width: 10),
                             Expanded(
                               child: Text(
                                 s.t('about'),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: kInk),
+                                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: kInk),
                               ),
                             ),
                             const TelegramGlassIcon(size: 18),
                             const SizedBox(width: 6),
-                            Text(kMakerId, style: const TextStyle(fontSize: 12, color: kInkSoft)),
+                            Text(kMakerId, style: TextStyle(fontSize: 12, color: kInkSoft)),
                             const SizedBox(width: 4),
                             Icon(
                               s.fa ? Icons.chevron_left_rounded : Icons.chevron_right_rounded,
@@ -716,7 +730,7 @@ class _SettingsRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 12),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(16),
-          color: Colors.white.withValues(alpha: 0.55),
+          color: whiteA(0.55),
           border: Border.all(color: kInk.withValues(alpha: 0.08)),
         ),
         child: Row(
@@ -728,11 +742,11 @@ class _SettingsRow extends StatelessWidget {
                 title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: kInk),
+                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: kInk),
               ),
             ),
             if (value != null)
-              Text(value!, style: const TextStyle(fontSize: 12, color: kInkSoft)),
+              Text(value!, style: TextStyle(fontSize: 12, color: kInkSoft)),
             const SizedBox(width: 4),
             Icon(s.fa ? Icons.chevron_left_rounded : Icons.chevron_right_rounded, size: 20, color: kInkFaint),
           ],
@@ -749,7 +763,7 @@ class _SectionTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Text(
     text,
-    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: kInk),
+    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: kInk),
   );
 }
 
@@ -774,7 +788,7 @@ class _Choice extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 12),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(16),
-          color: selected ? const Color(0xFF2EF2C2).withValues(alpha: 0.16) : Colors.white.withValues(alpha: 0.55),
+          color: selected ? const Color(0xFF2EF2C2).withValues(alpha: 0.16) : whiteA(0.55),
           border: Border.all(
             color: selected ? accent.withValues(alpha: 0.75) : kInk.withValues(alpha: 0.08),
             width: selected ? 1.4 : 1,
@@ -792,7 +806,7 @@ class _Choice extends StatelessWidget {
               child: Text(
                 label,
                 maxLines: 1,
-                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: kInk),
+                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: kInk),
               ),
             ),
           ],
@@ -830,11 +844,11 @@ class PingChip extends StatelessWidget {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            Colors.white.withValues(alpha: 0.85),
-            Color.lerp(Colors.white, accent, 0.10)!.withValues(alpha: 0.7),
+            whiteA(0.85),
+            Color.lerp(isDark ? const Color(0xFF161B38) : Colors.white, accent, 0.10)!.withValues(alpha: 0.7),
           ],
         ),
-        border: Border.all(color: Colors.white, width: 1.1),
+        border: Border.all(color: isDark ? Colors.white.withValues(alpha: 0.14) : Colors.white, width: 1.1),
         boxShadow: [BoxShadow(color: accent.withValues(alpha: 0.18), blurRadius: 10, offset: const Offset(0, 2))],
       ),
       child: Row(
@@ -852,13 +866,13 @@ class PingChip extends StatelessWidget {
           const SizedBox(width: 5),
           Text(
             s.t('ping').replaceAll('{}', ''),
-            style: const TextStyle(fontSize: 12, color: kInkSoft, fontWeight: FontWeight.w500, height: 1.3),
+            style: TextStyle(fontSize: 12, color: kInkSoft, fontWeight: FontWeight.w500, height: 1.3),
           ),
           // follows the ambient direction, so "۸۵ میلی‌ثانیه" reads correctly in Persian
           Text(
             value,
             key: const Key('ping-value'),
-            style: const TextStyle(fontSize: 12, color: kInk, fontWeight: FontWeight.w700, height: 1.3),
+            style: TextStyle(fontSize: 12, color: kInk, fontWeight: FontWeight.w700, height: 1.3),
           ),
         ],
       ),
@@ -876,7 +890,7 @@ class MethodRow extends StatelessWidget {
   final ValueChanged<int> onSelect;
 
   static const _icons = [Icons.bolt_rounded, Icons.alt_route_rounded, Icons.hub_rounded, Icons.speed_rounded];
-  static const _tints = [Color(0xFF00A57F), kViolet, Color(0xFF2F8CF0), Color(0xFFE27A1F)];
+  static final _tints = <Color>[const Color(0xFF00A57F), kViolet, const Color(0xFF2F8CF0), const Color(0xFFE27A1F)];
 
   @override
   Widget build(BuildContext context) {

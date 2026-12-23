@@ -122,7 +122,8 @@ class PingBook extends ChangeNotifier {
   Future<void> forget(Iterable<String> keys) async {
     var changed = false;
     for (final k in keys) {
-      if (_ms.remove(k) != null) changed = true;
+      if (_ms.containsKey(k)) changed = true;
+      _ms.remove(k);
       _at.remove(k);
     }
     if (!changed) return;
@@ -189,6 +190,20 @@ class MyServerStore extends ChangeNotifier {
     notifyListeners();
     await _save();
     return true;
+  }
+
+  /// Removes every server whose id is in [ids] and returns how many were removed (v2.2.1:
+  /// "Remove weak/broken servers").
+  Future<int> removeMany(Iterable<String> ids) async {
+    final drop = ids.toSet();
+    if (drop.isEmpty) return 0;
+    final before = items.length;
+    items.removeWhere((s) => drop.contains(s.id));
+    final removed = before - items.length;
+    if (removed == 0) return 0;
+    notifyListeners();
+    await _save();
+    return removed;
   }
 
   Future<void> clear() async {

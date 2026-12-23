@@ -61,6 +61,9 @@ class NeonVpnService : VpnService() {
         const val EXTRA_MASQUE_SNI = "masqueSni"
         const val EXTRA_TOR_BRIDGES = "torBridges"
         const val EXTRA_TOR_BRIDGE_LINE = "torBridgeLine"
+        const val EXTRA_PEER = "peer"
+        const val EXTRA_SCAN = "scan"
+        const val EXTRA_IP = "ip"
         const val SOCKS_PORT = 10808
         const val PREFS = "neon_native"
         private const val CHANNEL = "neonvpn_service"
@@ -192,6 +195,9 @@ class NeonVpnService : VpnService() {
             masqueSni = i.getStringExtra(EXTRA_MASQUE_SNI) ?: "",
             torBridges = i.getStringExtra(EXTRA_TOR_BRIDGES) ?: "auto",
             torBridgeLine = i.getStringExtra(EXTRA_TOR_BRIDGE_LINE) ?: "",
+            peer = i.getStringExtra(EXTRA_PEER) ?: "",
+            scan = i.getStringExtra(EXTRA_SCAN) ?: "",
+            ip = i.getStringExtra(EXTRA_IP) ?: "",
         ).normalized()
         prefs().edit()
             .putString("aether_nat64", o.nat64)
@@ -199,6 +205,9 @@ class NeonVpnService : VpnService() {
             .putString("aether_masque_sni", o.masqueSni)
             .putString("aether_tor_bridges", o.torBridges)
             .putString("aether_tor_bridge_line", o.torBridgeLine)
+            .putString("aether_peer", o.peer)
+            .putString("aether_scan", o.scan)
+            .putString("aether_ip", o.ip)
             .apply()
     }
 
@@ -210,6 +219,9 @@ class NeonVpnService : VpnService() {
             masqueSni = p.getString("aether_masque_sni", "") ?: "",
             torBridges = p.getString("aether_tor_bridges", "auto") ?: "auto",
             torBridgeLine = p.getString("aether_tor_bridge_line", "") ?: "",
+            peer = p.getString("aether_peer", "") ?: "",
+            scan = p.getString("aether_scan", "") ?: "",
+            ip = p.getString("aether_ip", "") ?: "",
         ).normalized()
     }
 
