@@ -130,7 +130,7 @@ class QrScanActivity : Activity(), SurfaceHolder.Callback, Camera.PreviewCallbac
         val n = Camera.getNumberOfCameras()
         val info = Camera.CameraInfo()
         for (i in 0 until n) {
-            Camera.getInfo(i, info)
+            Camera.getCameraInfo(i, info)
             if (info.facing == Camera.CameraInfo.CAMERA_FACING_BACK) return Camera.open(i)
         }
         return if (n > 0) Camera.open(0) else null
