@@ -1,5 +1,19 @@
 # Changelog
 
+## [2.2.0] - 2026-12-23
+
+Version 2.2.0 (build 15).
+
+- **Add servers: your own servers, next to the subscriptions.** Settings → «Servers & Add servers» opens «My servers», where you can add your servers and pick which one to use.
+- «Add servers» sheet with four tabs — **URL** (an `http://`/`https://` address or a server hostname; «Paste from clipboard»), **Text** (paste the content), **File** (pick a text file up to 2 MB) and **Aether** (paste/choose an `aether.toml` identity: it becomes a WireGuard server) — plus «Add manually», «Scan QR code» (camera, the permission is asked on first use), «QR from image» (decode a QR from the gallery), «Import WireGuard .conf» and an optional name field.
+- One import accepts share links (`vless://`, `vmess://`, `ss://`, `trojan://`, `hysteria2://`, `tuic://`), Base64 subscriptions, JSON (SIP008 and v2rayN), Clash YAML and WireGuard `.conf`; one input can add several servers at once, and the optional name is applied to each («Bundle · One»). Invalid or unsupported items are skipped and a clear message says why (empty input, bad URL, fetch failed, no valid server, QR not found, camera permission denied…).
+- **Add manually:** the full native configuration form — protocol, server, port, password/UUID, encryption method, transport, security (TLS/Reality), SNI, ALPN, fingerprint, Reality key/short id, plugin, WireGuard keys/addresses/reserved/MTU — with the required fields checked before saving.
+- **My servers & ping:** added servers are stored on the device, merged into the picker together with the subscription servers, and can be deleted one by one or all at once. «Test ping» measures every server (while connected) and shows the delay; the list sorts by ping (low → high, fastest first) or by name.
+- Implementation detail: pure-Dart `yaml` package for Clash configs and ZXing core (pure Java, no native library) for QR decoding; the APK keeps its arm64 layout and the size limit.
+- Mihomo, Aether and OpenVPN engines and all existing methods behave as in 2.1.0.
+
+**فارسی:** نسخه‌ی ۲٫۲٫۰: اضافه کردن سرورهای خودتان کنار اشتراک‌ها. از تنظیمات → «سرورها و افزودن سرور» به «سرورهای من» می‌روید و سرورهایتان را اضافه و انتخاب می‌کنید. شیت «افزودن سرور» چهار تب دارد: نشانی (آدرس http/https یا دامنه، با «چسباندن از کلیپ‌بورد»)، متن، فایل (تا ۲ مگابایت) و اتر (فایل هویت aether.toml که به یک سرور WireGuard تبدیل می‌شه)؛ به‌علاوه‌ی «افزودن دستی»، «اسکن کد QR» (دوربین؛ اجازه بار اول پرسیده می‌شه)، «QR از تصویر» (از گالری)، «ورود فایل WireGuard .conf» و فیلد نام (اختیاری). هر ورودی می‌تونه چند سرور اضافه کنه: لینک‌های اشتراک (vless، vmess، ss، trojan، hysteria2، tuic)، Base64، JSON (SIP008 و v2rayN)، Clash YAML و WireGuard .conf؛ نام دلخواه روی همه‌ی سرورهای همون ورودی اعمال می‌شه و موردهای نامعتبر رد می‌شن با پیام روشن. «افزودن دستی» فرم کامل پیکربندی (پروتکل، سرور، پورت، رمز/UUID، رمزنگاری، شبکه، امنیت و TLS/Reality، کلیدها، آدرس‌ها، reserved و MTU) را با بررسی فیلدهای لازم دارد. سرورهای اضافه‌شده روی دستگاه ذخیره می‌شن، کنار سرورهای اشتراک در انتخابگر می‌آن و قابل حذف‌اند؛ دکمه‌ی «تست پینگ» (وقتی وصل هستید) تأخیر همه را می‌سنجد و لیست بر اساس پینگ (کم به زیاد) یا نام مرتب می‌شه. هسته‌های میهومو، اتر و OpenVPN و بقیه‌ی روش‌ها مثل ۲٫۱٫۰ کار می‌کنن.
+
 ## [2.1.0] - 2026-12-20
 
 Version 2.1.0 (build 14).

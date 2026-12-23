@@ -11,6 +11,7 @@ import 'about.dart';
 import 'configs.dart';
 import 'engines.dart';
 import 'links.dart';
+import 'my_servers.dart';
 import 'net.dart';
 import 'openvpn.dart';
 import 'reconnect.dart';
@@ -96,12 +97,48 @@ List<String> rankByDelay(Map<String, int?> delays) {
   return [for (final e in ok) e.key];
 }
 
+/// Result of a native picker / scanner round ("Add servers").
+class PickOutcome {
+  const PickOutcome({this.cancelled = true, this.text = '', this.name = '', this.denied = false, this.failed = false});
+  final bool cancelled;
+  final String text;
+  final String name;
+  final bool denied; // camera permission refused
+  final bool failed; // picked / scanned but unusable (unreadable file, no QR in the image, ...)
+}
+
 class VpnController extends ChangeNotifier {
   VpnController({MethodChannel? channel, List<SubscriptionStore>? stores, SplitStore? split, OpenVpnStore? openvpn})
       : _ch = channel ?? const MethodChannel('neonvpn/vpn'),
         subs = stores ?? [for (var m = 0; m < kMethodCount; m++) SubscriptionStore(m)],
         splitStore = split ?? SplitStore(channel),
         ovpn = openvpn ?? OpenVpnStore();
+
+  /// Servers the user added ("Add servers"); they connect through the mihomo engine.
+  final MyServerStore my = MyServerStore();
+
+  /// Last measured delay per server (keyed by [Node.key]); shared by every list in the UI.
+  final PingBook pings = PingBook();
+
+  /// Order of the server lists in the UI ("Ping (low → high)" by default), remembered in prefs.
+  ServerSort serverSort = ServerSort.ping;
+
+  /// True while [testPings] is delay-testing the current servers through the core.
+  bool pingTesting = false;
+
+  /// Completed / total tests of the running [testPings] round.
+  int pingDone = 0;
+  int pingTotal = 0;
+
+  Future<void> setServerSort(ServerSort sort) async {
+    if (sort == serverSort) return;
+    serverSort = sort;
+    notifyListeners();
+    try {
+      final p = await SharedPreferences.getInstance();
+      await p.setString('server_sort', sort.name);
+    } catch (_) {}
+  }
 
   /// VPN Gate servers of the OpenVPN engine (v2.1.0), refreshed every [kOvpnRefreshEvery].
   final OpenVpnStore ovpn;
@@ -226,7 +263,9 @@ class VpnController extends ChangeNotifier {
     lastAether = la == null ? null : engineFromName(la);
     if (lastAether == Engine.mihomo) lastAether = null;
     if (!engines.contains(engine)) engine = Engine.mihomo;
-    await Future.wait([for (final s in subs) s.loadCached(), ovpn.loadCached()]);
+    final ss = p.getString('server_sort');
+    serverSort = ss == ServerSort.name.name ? ServerSort.name : ServerSort.ping;
+    await Future.wait([for (final s in subs) s.loadCached(), ovpn.loadCached(), my.load(), pings.load()]);
     // A VPN session may still be running from before the UI was closed.
     final st = await _status();
     final secret = p.getString('api_secret');
@@ -394,6 +433,77 @@ class VpnController extends ChangeNotifier {
     } catch (_) {}
   }
 
+  /// Downloads the content behind a URL typed in the "Add servers" URL tab (http/https only).
+  /// While connected the core's local proxy is tried first (helps blocked hosts), then direct.
+  /// Returns null when the address is invalid or nothing could be fetched.
+  Future<String?> fetchServerText(String url) async {
+    final u = Uri.tryParse(url.trim());
+    if (u == null || !(u.scheme == 'http' || u.scheme == 'https') || u.host.isEmpty) return null;
+    const timeout = Duration(seconds: 15);
+    if (phase == VpnPhase.connected) {
+      try {
+        return await httpGet(u.toString(), viaProxy: true, timeout: timeout);
+      } catch (_) {}
+    }
+    try {
+      return await httpGet(u.toString(), timeout: timeout);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// "Add servers" → File tab / WireGuard .conf: the native document picker + text reader.
+  Future<PickOutcome> pickImportFile() async {
+    try {
+      final m = await _ch.invokeMapMethod<String, dynamic>('pickFile', {'mime': '*/*'});
+      if (m == null) return const PickOutcome();
+      final text = m['text'];
+      return PickOutcome(
+        cancelled: false,
+        text: text is String ? text : '',
+        name: '${m['name'] ?? ''}',
+        failed: text is! String,
+      );
+    } catch (_) {
+      return const PickOutcome(cancelled: false, failed: true);
+    }
+  }
+
+  /// "Add servers" → QR from image: pick an image and decode the QR inside it (native ZXing).
+  Future<PickOutcome> pickQrImage() async {
+    try {
+      final m = await _ch.invokeMapMethod<String, dynamic>('pickImageQr');
+      if (m == null) return const PickOutcome();
+      final text = m['text'];
+      return PickOutcome(
+        cancelled: false,
+        text: text is String ? text : '',
+        failed: text is! String || text.isEmpty,
+      );
+    } catch (_) {
+      return const PickOutcome(cancelled: false, failed: true);
+    }
+  }
+
+  /// "Add servers" → Scan QR code: the native camera scanner.
+  Future<PickOutcome> scanQrCode() async {
+    try {
+      final m = await _ch.invokeMapMethod<String, dynamic>('scanQr');
+      if (m == null) return const PickOutcome();
+      if (m['cancelled'] == true) {
+        return PickOutcome(denied: m['denied'] == true, failed: m['error'] != null);
+      }
+      final text = m['text'];
+      return PickOutcome(
+        cancelled: false,
+        text: text is String ? text : '',
+        failed: text is! String || text.isEmpty,
+      );
+    } catch (_) {
+      return const PickOutcome(cancelled: false, failed: true);
+    }
+  }
+
   /// Recent core / tun2socks output from the native service (for the "copy log" button).
   Future<String> nativeLog() async {
     try {
@@ -451,13 +561,15 @@ class VpnController extends ChangeNotifier {
     // Use the freshest server list of the selected method: wait briefly for its in-flight / first
     // refresh (the other methods keep refreshing in the background).
     final inflight = _inflight[method];
-    if (inflight != null || sub.nodes.isEmpty) {
+    final noSub = sub.nodes.isEmpty;
+    if (noSub || (inflight != null && my.items.isEmpty)) {
       _detail(Msg.updatingServers);
       final f = inflight ?? sub.refresh();
-      await f.timeout(Duration(seconds: sub.nodes.isEmpty ? 40 : 6), onTimeout: () => false);
+      await f.timeout(Duration(seconds: noSub && my.items.isEmpty ? 40 : 6), onTimeout: () => false);
     }
-    // Big public lists: never start/test hundreds - a de-duplicated, protocol-mixed sample.
-    final nodes = pickCandidates(sub.nodes, max: maxCandidates, rng: _rng);
+    // My servers first (fastest measured first), then a de-duplicated, protocol-mixed sample of the
+    // big public lists - never hundreds of servers at once.
+    final nodes = _connectCandidates();
     _session = nodes;
     if (nodes.isEmpty) {
       _set(VpnPhase.disconnected, Msg.noServers);
@@ -489,6 +601,7 @@ class VpnController extends ChangeNotifier {
     final tags = [for (var i = 0; i < nodes.length; i++) nodeTag(i)];
     var (ranking, delays) = await _testAll(tags, 4000);
     if (ranking.isEmpty && !_cancelled) (ranking, delays) = await _testAll(tags, 8000);
+    unawaited(_rememberPings(nodes, delays));
     if (_cancelled) return;
     if (ranking.isEmpty) {
       await _abort(Msg.noServerReachable);
@@ -525,6 +638,60 @@ class VpnController extends ChangeNotifier {
     _startWatchdog();
     _startTraffic();
     _startPing();
+  }
+
+  /// Servers one connect attempt starts with: the user's own servers (buildable for mihomo, fastest
+  /// measured first) and then as many subscription candidates as the [maxCandidates] budget leaves.
+  List<Node> _connectCandidates() {
+    final mine = sortByPing(my.items, node: (s) => s.node, pings: pings);
+    final picked = pickCandidates(nodesForCore([for (final s in mine) s.node]), max: maxCandidates, rng: null);
+    if (picked.length >= maxCandidates) return picked.sublist(0, maxCandidates);
+    final seen = {for (final n in picked) n.key};
+    final rest = pickCandidates(sub.nodes, max: maxCandidates, rng: _rng)
+        .where((n) => !seen.contains(n.key))
+        .take(maxCandidates - picked.length);
+    return [...picked, ...rest];
+  }
+
+  /// Remembers the delay of every server whose test completed in this round.
+  Future<void> _rememberPings(List<Node> nodes, Map<String, int?> delays) async {
+    final byKey = <String, int?>{};
+    for (var i = 0; i < nodes.length; i++) {
+      final t = nodeTag(i);
+      if (delays.containsKey(t)) byKey[nodes[i].key] = delays[t];
+    }
+    await pings.putAll(byKey);
+  }
+
+  /// Delay-tests the servers of the running session again (the "Test ping" button while
+  /// connected) and stores the results for the ping sort. Returns how many were tested.
+  Future<int> testPings({int timeoutMs = 5000}) async {
+    final api = _api;
+    if (pingTesting || phase != VpnPhase.connected || api == null || _session.isEmpty) return 0;
+    final nodes = _session;
+    final tags = [for (var i = 0; i < nodes.length; i++) nodeTag(i)];
+    pingTesting = true;
+    pingDone = 0;
+    pingTotal = tags.length;
+    notifyListeners();
+    try {
+      final m = <String, int?>{};
+      await Future.wait([
+        for (final t in tags)
+          api.delay(t, timeoutMs: timeoutMs).catchError((_) => null).then((d) {
+            m[t] = d;
+            if (pingTesting) {
+              pingDone++;
+              notifyListeners();
+            }
+          }),
+      ]);
+      await _rememberPings(nodes, m);
+      return tags.length;
+    } finally {
+      pingTesting = false;
+      notifyListeners();
+    }
   }
 
   /// OpenVPN engine: a fresh-enough VPN Gate list, the best [kOvpnCandidates] servers handed to the
@@ -591,7 +758,7 @@ class VpnController extends ChangeNotifier {
   /// doesn't keep Connect waiting for its slowest servers - [kEarlyGrace] after [kEarlyGood]
   /// servers have passed (the ones still pending count as failed for this round).
   Future<(List<String>, Map<String, int?>)> _testAll(List<String> tags, int timeoutMs) async {
-    final m = <String, int?>{for (final t in tags) t: null};
+    final m = <String, int?>{}; // only tags whose test completed (pending ones stay unknown)
     final done = Completer<void>();
     var left = tags.length, good = 0;
     Timer? grace;

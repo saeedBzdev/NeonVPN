@@ -1,7 +1,7 @@
 name: neonvpn
 description: "Neon VPN - simple VPN client for Android (Mihomo, Aether and OpenVPN engines: WARP, gool, Psiphon, Tor, VPN Gate)"
 publish_to: 'none'
-version: 2.1.0+14
+version: 2.2.0+15
 
 environment:
   sdk: ^3.14.0
@@ -13,6 +13,8 @@ dependencies:
   material_ui: ^1.1.0
   # sha-256 check of downloaded OpenVPN configs (already in the lock file via Flutter)
   crypto: ^3.0.6
+  # Clash YAML / config imports (pure Dart)
+  yaml: ^3.1.3
 
 dev_dependencies:
   flutter_test:

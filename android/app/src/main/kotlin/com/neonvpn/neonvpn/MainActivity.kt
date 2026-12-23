@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.net.TrafficStats
 import android.net.VpnService
@@ -19,8 +20,13 @@ import java.io.File
 class MainActivity : FlutterActivity() {
     private val reqVpn = 0x4e01
     private val reqNotif = 0x4e02
+    private val reqPickFile = 0x4e03
+    private val reqPickImage = 0x4e04
+    private val reqScanQr = 0x4e05
     private var vpnResult: MethodChannel.Result? = null
     private var notifResult: MethodChannel.Result? = null
+    private var pickResult: MethodChannel.Result? = null
+    private var scanResult: MethodChannel.Result? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -160,6 +166,19 @@ class MainActivity : FlutterActivity() {
                         e.apply()
                         result.success(true)
                     }
+                    // v2.2.0 "Add servers": pick a text file, read a QR from a gallery image, or scan one.
+                    "pickFile" -> launchPick(result, reqPickFile, call.argument<String>("mime") ?: "*/*")
+                    "pickImageQr" -> launchPick(result, reqPickImage, "image/*")
+                    "scanQr" -> {
+                        scanResult?.success(mapOf("cancelled" to true))
+                        scanResult = result
+                        try {
+                            startActivityForResult(Intent(this, QrScanActivity::class.java), reqScanQr)
+                        } catch (e: Exception) {
+                            scanResult = null
+                            result.error("camera", e.message, null)
+                        }
+                    }
                     // About page / maker box links (https only), opened in the browser / Telegram app.
                     "openUrl" -> {
                         val url = call.argument<String>("url") ?: ""
@@ -180,6 +199,49 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    /** Opens the system document picker; the answer arrives in [onActivityResult]. */
+    private fun launchPick(result: MethodChannel.Result, req: Int, mime: String) {
+        pickResult?.success(null)
+        pickResult = result
+        try {
+            val i = Intent(Intent.ACTION_OPEN_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE)
+                .setType(mime)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            startActivityForResult(i, req)
+        } catch (e: Exception) {
+            pickResult = null
+            result.error("pick", e.message, null)
+        }
+    }
+
+    /** Text of a picked document (up to 2 MB, UTF-8, must not look binary); null otherwise. */
+    private fun readText(uri: android.net.Uri): String? {
+        val input = contentResolver.openInputStream(uri) ?: return null
+        input.use { ins ->
+            val bos = ByteArrayOutputStream()
+            val buf = ByteArray(8192)
+            while (true) {
+                val n = ins.read(buf)
+                if (n < 0) break
+                bos.write(buf, 0, n)
+                if (bos.size() > 2_000_000) return null
+            }
+            val bytes = bos.toByteArray()
+            for (i in 0 until minOf(bytes.size, 4096)) if (bytes[i].toInt() == 0) return null
+            return String(bytes, Charsets.UTF_8)
+        }
+    }
+
+    private fun displayName(uri: android.net.Uri): String {
+        try {
+            contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { c -> if (c.moveToFirst()) c.getString(0)?.let { return it } }
+        } catch (_: Exception) {
+        }
+        return uri.lastPathSegment ?: ""
     }
 
     /** Runs [work] off the UI thread and answers on it. */
@@ -229,6 +291,54 @@ class MainActivity : FlutterActivity() {
         if (requestCode == reqVpn) {
             vpnResult?.success(resultCode == RESULT_OK)
             vpnResult = null
+            return
+        }
+        if (requestCode == reqPickFile || requestCode == reqPickImage) {
+            val res = pickResult
+            pickResult = null
+            if (res == null) return
+            val uri = if (resultCode == RESULT_OK) data?.data else null
+            if (uri == null) {
+                res.success(null)
+                return
+            }
+            val image = requestCode == reqPickImage
+            Thread({
+                var out: Any? = null
+                try {
+                    if (image) {
+                        val bmp = contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+                        val qr = if (bmp != null) try { QrUtils.decodeBitmap(bmp) } catch (_: Exception) { null } else null
+                        out = mapOf("cancelled" to false, "text" to qr)
+                    } else {
+                        val text = readText(uri)
+                        // null text = picked, but not a readable text file (binary / > 2 MB)
+                        out = if (text != null) {
+                            mapOf("name" to displayName(uri), "text" to text)
+                        } else {
+                            mapOf("name" to displayName(uri), "text" to null)
+                        }
+                    }
+                } catch (_: Exception) {
+                }
+                runOnUiThread { res.success(out) }
+            }, "neon-pick").start()
+            return
+        }
+        if (requestCode == reqScanQr) {
+            val res = scanResult
+            scanResult = null
+            if (res != null) {
+                if (resultCode == RESULT_OK) {
+                    res.success(mapOf("cancelled" to false, "text" to data?.getStringExtra("text")))
+                } else {
+                    res.success(mapOf(
+                        "cancelled" to true,
+                        "denied" to (data?.getBooleanExtra("denied", false) ?: false),
+                        "error" to data?.getStringExtra("error"),
+                    ))
+                }
+            }
             return
         }
         @Suppress("DEPRECATION")

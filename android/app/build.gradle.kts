@@ -99,6 +99,8 @@ dependencies {
     // Unit tests of the pure Kotlin logic (Engines, ReconnectPolicy, SplitTunnel): ./gradlew :app:testDebugUnitTest
     // (AGP 9 only creates unit-test tasks for the tested build type, debug)
     testImplementation("junit:junit:4.13.2")
+    // Add servers: QR decoding (pure Java, no native libraries)
+    implementation("com.google.zxing:core:3.5.3")
 }
 
 // The build host has no Android NDK (linux-arm64), so AGP cannot strip

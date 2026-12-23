@@ -94,9 +94,154 @@ class Node {
       '${proto.name}|${server.toLowerCase()}|$port|$uuid|$password|$method|$network|$path|$security|$privateKey|'
       '${sni.toLowerCase()}|${host.toLowerCase()}';
 
+  /// A copy of this node with another display name.
+  Node renamed(String n) {
+    final j = toJson()..['name'] = n;
+    return Node.fromJson(j)!;
+  }
+
+  Map<String, dynamic> toJson() => {
+        'proto': proto.name,
+        'server': server,
+        'port': port,
+        'name': name,
+        'uuid': uuid,
+        'password': password,
+        'method': method,
+        'flow': flow,
+        'alterId': alterId,
+        'vmessSecurity': vmessSecurity,
+        'network': network,
+        'path': path,
+        'host': host,
+        'serviceName': serviceName,
+        'security': security,
+        'sni': sni,
+        'alpn': alpn,
+        'fingerprint': fingerprint,
+        'insecure': insecure,
+        'realityPublicKey': realityPublicKey,
+        'realityShortId': realityShortId,
+        'obfs': obfs,
+        'obfsPassword': obfsPassword,
+        'ports': ports,
+        'plugin': plugin,
+        'pluginOpts': pluginOpts,
+        'earlyData': earlyData,
+        'earlyDataHeader': earlyDataHeader,
+        'xhttpMode': xhttpMode,
+        'privateKey': privateKey,
+        'peerPublicKey': peerPublicKey,
+        'preSharedKey': preSharedKey,
+        'localAddresses': localAddresses,
+        'reserved': reserved,
+        'mtu': mtu,
+        'congestion': congestion,
+        'udpRelayMode': udpRelayMode,
+      };
+
+  /// Reads back what [toJson] wrote (imported servers are kept in prefs this way).
+  /// Returns null for anything that is not a complete, usable server.
+  static Node? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    Proto? proto;
+    for (final p in Proto.values) {
+      if (p.name == raw['proto']) proto = p;
+    }
+    if (proto == null) return null;
+    String str(Object? v) => v == null ? '' : '$v';
+    int num_(Object? v) => v is int ? v : int.tryParse(str(v)) ?? 0;
+    List<String> strs(Object? v) => v is List ? [for (final e in v) '$e'] : const [];
+    List<int> ints(Object? v) => v is List ? [for (final e in v) if (e is num) e.toInt()] : const [];
+    try {
+      final n = Node(
+        proto: proto,
+        server: str(raw['server']).trim(),
+        port: num_(raw['port']),
+        name: str(raw['name']),
+        uuid: str(raw['uuid']),
+        password: str(raw['password']),
+        method: str(raw['method']),
+        flow: str(raw['flow']),
+        alterId: num_(raw['alterId']),
+        vmessSecurity: str(raw['vmessSecurity']).isEmpty ? 'auto' : str(raw['vmessSecurity']),
+        network: str(raw['network']).isEmpty ? 'tcp' : str(raw['network']),
+        path: str(raw['path']),
+        host: str(raw['host']),
+        serviceName: str(raw['serviceName']),
+        security: str(raw['security']).isEmpty ? 'none' : str(raw['security']),
+        sni: str(raw['sni']),
+        alpn: strs(raw['alpn']),
+        fingerprint: str(raw['fingerprint']),
+        insecure: raw['insecure'] == true,
+        realityPublicKey: str(raw['realityPublicKey']),
+        realityShortId: str(raw['realityShortId']),
+        obfs: str(raw['obfs']),
+        obfsPassword: str(raw['obfsPassword']),
+        ports: str(raw['ports']),
+        plugin: str(raw['plugin']),
+        pluginOpts: str(raw['pluginOpts']),
+        earlyData: num_(raw['earlyData']),
+        earlyDataHeader: str(raw['earlyDataHeader']),
+        xhttpMode: str(raw['xhttpMode']),
+        privateKey: str(raw['privateKey']),
+        peerPublicKey: str(raw['peerPublicKey']),
+        preSharedKey: str(raw['preSharedKey']),
+        localAddresses: strs(raw['localAddresses']),
+        reserved: ints(raw['reserved']),
+        mtu: num_(raw['mtu']),
+        congestion: str(raw['congestion']),
+        udpRelayMode: str(raw['udpRelayMode']),
+      );
+      return _valid(n) ? n : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   @override
   String toString() => '${proto.name}://$server:$port ($name)';
 }
+
+/// True when [n] is complete enough for a core (the parsers apply the same check).
+bool isValidNode(Node n) => _valid(n);
+
+/// Shadowsocks ciphers the app knows how to build a config for.
+bool isShadowsocksMethod(String m) => _ssMethods.contains(m.trim().toLowerCase());
+
+/// WireGuard base64 keys are 32 bytes.
+bool isWireguardKey(String k) => _isWgKey(k);
+
+/// Parses a WireGuard `reserved` value: "1,2,3" or the base64 3-byte WARP client id.
+List<int> parseReserved(String? v) => _reserved(v);
+
+/// WireGuard nodes built from fields that do not come from a share link (manual form, Aether).
+Node? makeWireguardNode({
+  required String name,
+  required String host,
+  required int port,
+  required String privateKey,
+  required String publicKey,
+  String psk = '',
+  List<String> addresses = const [],
+  List<int> reserved = const [],
+  int mtu = 0,
+}) =>
+    _wgNode(
+      name: name,
+      host: host,
+      port: port,
+      privateKey: privateKey,
+      publicKey: publicKey,
+      psk: psk,
+      addresses: addresses,
+      reserved: reserved,
+      mtu: mtu,
+    );
+
+/// Address list normaliser for WireGuard ("172.16.0.2" → "172.16.0.2/32").
+List<String> normalizeWgAddresses(String? v) => _wgAddresses(v);
+
 
 const _ssMethods = {
   'aes-128-gcm',

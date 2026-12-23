@@ -10,6 +10,7 @@ import '../core/subscription.dart';
 import '../core/vpn_controller.dart';
 import '../l10n/strings.dart';
 import 'glass.dart';
+import 'servers_sheet.dart';
 import 'globe.dart';
 import 'aether_settings.dart';
 import 'engine_icons.dart';
@@ -536,7 +537,15 @@ class SettingsSheet extends StatelessWidget {
                     const SizedBox(height: 8),
                     Text(s.t('tileHint'), style: const TextStyle(fontSize: 11.5, color: kInkFaint, height: 1.4)),
                     const SizedBox(height: 14),
-                    if (vpn.engine.usesServerLists)
+                    if (vpn.engine.usesServerLists) ...[
+                    _SettingsRow(
+                      key: const Key('manage-servers'),
+                      icon: Icons.dns_rounded,
+                      title: s.t('serversManage'),
+                      value: s.t('myServersCount', vpn.my.items.length),
+                      onTap: () => showServersSheet(context, vpn),
+                    ),
+                    const SizedBox(height: 8),
                     Row(
                       children: [
                         Expanded(
@@ -554,6 +563,7 @@ class SettingsSheet extends StatelessWidget {
                         ),
                       ],
                     ),
+                    ],
                     if (vpn.engine.isOpenVpn)
                       Row(
                         children: [
