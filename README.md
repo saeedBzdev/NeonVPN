@@ -1,6 +1,8 @@
-# Neon VPN
+# NeonVPN — VPN Client for Android · نئون وی‌پی‌ان
 
 A simple VPN client for Android built on the [Mihomo](https://github.com/MetaCubeX/mihomo) core, with [Aether](https://github.com/CluvexStudio/Aether) as a second engine (Cloudflare WARP over MASQUE, gool, Psiphon and Tor) and, since 2.1.0, an OpenVPN engine for the public [VPN Gate](https://www.vpngate.net) servers. Tap once: the app fetches public server lists, tests them, and connects to the best ones — or brings up the Aether mode you picked.
+
+🌐 **Website / وبسایت:** [saeedbzdev.cv/neon-vpn](https://saeedbzdev.cv/neon-vpn/) · [saeedbzdev.github.io](https://saeedbzdev.github.io/)
 
 <p align="center">
   <img src="docs/screenshots/home.jpg" width="270" alt="Home: engine picker (Mihomo / Aether)">
@@ -48,9 +50,11 @@ Made by **saeedbzdev** · Telegram channel: [t.me/neonappsupdate](https://t.me/n
 
 <div dir="rtl">
 
-# نئون وی‌پی‌ان (فارسی)
+# نئون وی‌پی‌ان (NeonVPN) — کلاینت VPN اندروید
 
-یک کلاینت وی‌پی‌ان ساده برای اندروید، بر پایه‌ی هسته‌ی [Mihomo](https://github.com/MetaCubeX/mihomo) و با هسته‌ی دوم [Aether](https://github.com/CluvexStudio/Aether) (وارپ کلودفلر، گول، سایفون و تور) و از نسخه‌ی ۲٫۱٫۰ هسته‌ی OpenVPN برای سرورهای عمومی [وی‌پی‌ان گیت](https://www.vpngate.net). فقط یک دکمه بزن؛ برنامه خودش سرورها رو دانلود می‌کنه، تست می‌کنه و به بهترینشون وصل می‌شه.
+**نئون وی‌پی‌ان (NeonVPN) — کلاینت VPN اندروید:** یک کلاینت وی‌پی‌ان ساده برای اندروید، بر پایه‌ی هسته‌ی [Mihomo](https://github.com/MetaCubeX/mihomo) و با هسته‌ی دوم [Aether](https://github.com/CluvexStudio/Aether) (وارپ کلودفلر، گول، سایفون و تور) و از نسخه‌ی ۲٫۱٫۰ هسته‌ی OpenVPN برای سرورهای عمومی [وی‌پی‌ان گیت](https://www.vpngate.net). فقط یک دکمه بزن؛ برنامه خودش سرورها رو دانلود می‌کنه، تست می‌کنه و به بهترینشون وصل می‌شه.
+
+🌐 **صفحهٔ برنامه:** [saeedbzdev.cv/neon-vpn](https://saeedbzdev.cv/neon-vpn/) · [saeedbzdev.github.io](https://saeedbzdev.github.io/)
 
 ## ویژگی‌ها
 
