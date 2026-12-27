@@ -20,7 +20,7 @@ concurrency:
 
 env:
   # Front core (update together with cores/SHA256SUMS and the --dart-define below).
-  MIHOMO_TAG: v1.19.34
+  MIHOMO_TAG: v1.19.36
   # Official Aether release assets (update together with THIRD_PARTY_NOTICES.md and cores/README.md).
   AETHER_REPO: CluvexStudio/Aether
   AETHER_TAG: v2.5.0

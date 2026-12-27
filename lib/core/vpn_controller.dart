@@ -10,9 +10,11 @@ import '../l10n/strings.dart';
 import 'about.dart';
 import 'configs.dart';
 import 'engines.dart';
+import 'ir_rules.dart';
 import 'links.dart';
 import 'net.dart';
 import 'openvpn.dart';
+import 'secure_store.dart';
 import 'reconnect.dart';
 import 'split.dart';
 import 'subscription.dart';
@@ -118,6 +120,16 @@ class VpnController extends ChangeNotifier {
   final SplitStore splitStore;
   SplitConfig split = SplitConfig.none;
 
+  /// Iran direct routing (v2.2.0): Iranian sites bypass the tunnel when the toggle is on.
+  bool iranDirect = false;
+
+  /// Auto-connect toggles (v2.2.0, both default off); mirrored to the native prefs on change.
+  bool autoBoot = false;
+  bool autoWifi = false;
+
+  /// App files dir (null until resolved; '' = unavailable, e.g. on the host VM).
+  String appDir = '';
+
   /// Saves the split-tunnel choice; it applies when the tunnel is (re)created.
   Future<void> setSplit(SplitConfig c) async {
     split = c;
@@ -222,6 +234,9 @@ class VpnController extends ChangeNotifier {
     split = await splitStore.load();
     aether = await AetherOptions.load();
     engine = engineFromName(p.getString(kPrefEngine));
+    iranDirect = p.getBool(kPrefIranDirect) ?? false;
+    autoBoot = p.getBool('auto_boot') ?? false;
+    autoWifi = p.getBool('auto_wifi') ?? false;
     final la = p.getString('last_aether');
     lastAether = la == null ? null : engineFromName(la);
     if (lastAether == Engine.mihomo) lastAether = null;
@@ -229,7 +244,8 @@ class VpnController extends ChangeNotifier {
     await Future.wait([for (final s in subs) s.loadCached(), ovpn.loadCached()]);
     // A VPN session may still be running from before the UI was closed.
     final st = await _status();
-    final secret = p.getString('api_secret');
+    // migrated to secure storage on first read (legacy plaintext key removed)
+    final secret = await SecureStore.read('api_secret');
     if ((st['state'] == 'connected' || st['state'] == 'reconnecting') && secret != null) {
       final running = st['engine'];
       if (running is String) engine = engineFromName(running);
@@ -248,6 +264,93 @@ class VpnController extends ChangeNotifier {
     _ovpnTimer = Timer.periodic(const Duration(minutes: 5), (_) {
       if (ovpn.stale) unawaited(refreshOpenVpn());
     });
+    // v2.2.0: recover the running session's local ports, mirror the auto-connect toggles to the
+    // native side, refresh the Iran rule files when the toggle is on, and run the unsafe-Wi-Fi
+    // auto-connect check. All background / best-effort: a failure never affects connectivity.
+    unawaited(_recoverPorts());
+    unawaited(_syncAutoConnect());
+    if (iranDirect) {
+      unawaited(_ensureIrRules().then((_) => notifyListeners()));
+    }
+    unawaited(Future<void>.delayed(const Duration(seconds: 3)).then((_) => autoConnectCheck()));
+  }
+
+  /// Restores the ports of a session that is still running from before the UI was closed.
+  Future<void> _recoverPorts() async {
+    try {
+      final m = await _ch.invokeMapMethod<String, dynamic>('getPorts');
+      final mixed = m?['mixedPort'], api = m?['apiPort'];
+      if (mixed is int && api is int) {
+        LocalPorts.mixed = mixed;
+        LocalPorts.api = api;
+        apiPort = api;
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _syncAutoConnect() async {
+    try {
+      await _ch.invokeMethod('setAutoConnect', {'boot': autoBoot, 'unsafeWifi': autoWifi});
+    } catch (_) {}
+  }
+
+  /// Refreshes the Iran geo files (7-day cycle); keeps the old files on any failure.
+  Future<bool> _ensureIrRules({bool force = false}) async {
+    if (appDir.isEmpty) appDir = await appFilesDir();
+    return ensureRules(appDir, force: force, viaProxy: phase == VpnPhase.connected);
+  }
+
+  /// mihomo rules that route Iranian traffic DIRECT (empty when disabled / no files yet).
+  List<String> _irRules() {
+    if (!iranDirect) return const [];
+    try {
+      return directRules(appDir);
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// Toggles Iran direct routing; while connected the config is rewritten (reconnect).
+  Future<void> setIranDirect(bool on) async {
+    if (on == iranDirect) return;
+    iranDirect = on;
+    notifyListeners();
+    final p = await SharedPreferences.getInstance();
+    await p.setBool(kPrefIranDirect, on);
+    if (on) unawaited(_ensureIrRules(force: true).then((_) => notifyListeners()));
+    if (phase == VpnPhase.connected) {
+      await disconnect();
+      await connect();
+    }
+  }
+
+  /// Persists an auto-connect toggle and mirrors it to the native side (boot receiver / Wi-Fi check).
+  Future<void> setAutoConnect({bool? boot, bool? unsafeWifi}) async {
+    final p = await SharedPreferences.getInstance();
+    if (boot != null) {
+      autoBoot = boot;
+      await p.setBool('auto_boot', boot);
+    }
+    if (unsafeWifi != null) {
+      autoWifi = unsafeWifi;
+      await p.setBool('auto_wifi', unsafeWifi);
+    }
+    notifyListeners();
+    await _syncAutoConnect();
+  }
+
+  /// Opens the Android system VPN settings (kill-switch row).
+  Future<void> openVpnSettings() async {
+    try {
+      await _ch.invokeMethod('openVpnSettings');
+    } catch (_) {}
+  }
+
+  /// Native unsafe-Wi-Fi auto-connect check (the native side applies every condition itself).
+  Future<void> autoConnectCheck() async {
+    try {
+      await _ch.invokeMethod('autoConnectCheck');
+    } catch (_) {}
   }
 
   /// Refreshes the OpenVPN server list (sources with fallback; the cached list stays on failure).
@@ -466,14 +569,20 @@ class VpnController extends ChangeNotifier {
     if (_cancelled) return;
 
     final secret = _randomSecret();
-    final p = await SharedPreferences.getInstance();
-    await p.setString('api_secret', secret);
+    await SecureStore.write('api_secret', secret);
+    // Random high ports for this session (the previous fixed ports are only a fail-open fallback).
+    LocalPorts.pick(apiForced: apiPort == kApiPort ? null : apiPort);
+    apiPort = LocalPorts.api;
     _api = ClashApi(secret, port: apiPort);
     // Server names resolved over DoH (by IP), so a poisoned phone DNS can't break every server.
     final hosts = await preResolve(serverDomains(nodes), resolve: hostResolver);
     if (_cancelled) return;
-    await _ch.invokeMethod('writeConfig',
-        {'core': 'mihomo', 'config': buildConfig(nodes, secret: secret, hosts: hosts)});
+    await _ch.invokeMethod('writeConfig', {
+      'core': 'mihomo',
+      'config': buildConfig(nodes, secret: secret, hosts: hosts, prependRules: _irRules()),
+      'mixedPort': LocalPorts.mixed,
+      'apiPort': LocalPorts.api,
+    });
     _detail(Msg.startingCore, kCoreLabel);
     await _ch.invokeMethod('start', {'core': 'mihomo', 'engine': Engine.mihomo.id});
 
@@ -552,10 +661,16 @@ class VpnController extends ChangeNotifier {
     final e = engine;
     _session = const [];
     final secret = _randomSecret();
-    final p = await SharedPreferences.getInstance();
-    await p.setString('api_secret', secret);
+    await SecureStore.write('api_secret', secret);
+    LocalPorts.pick(apiForced: apiPort == kApiPort ? null : apiPort);
+    apiPort = LocalPorts.api;
     _api = ClashApi(secret, port: apiPort);
-    await _ch.invokeMethod('writeConfig', {'core': 'mihomo', 'config': buildChainConfig(secret: secret)});
+    await _ch.invokeMethod('writeConfig', {
+      'core': 'mihomo',
+      'config': buildChainConfig(secret: secret, prependRules: _irRules()),
+      'mixedPort': LocalPorts.mixed,
+      'apiPort': LocalPorts.api,
+    });
     _detail(starting ?? (e.family == EngineFamily.tor ? Msg.startingTor : Msg.startingCore), e.label);
     await _ch.invokeMethod('start', {'core': 'mihomo', 'engine': e.id, ...aether.toArgs()});
     if (!await _waitNative({'core'}, e.startTimeout)) return;

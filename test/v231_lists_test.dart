@@ -145,6 +145,9 @@ void main() {
   });
 
   test('cached copies of the replaced Method 2 / Method 4 lists are dropped; Direct / Method 3 kept', () async {
+    // SecureStore.read goes over the platform channel: the test binding must exist so the call
+    // throws MissingPluginException (host VM fallback) instead of a generic error.
+    TestWidgetsFlutterBinding.ensureInitialized();
     const old = 'ss://YWVzLTI1Ni1nY206cGFzcw@5.5.5.5:8388#old';
     SharedPreferences.setMockInitialValues(
         {'sub_body': old, 'sub_body_m1': old, 'sub_body_m2': old, 'sub_body_m3': old, 'sub_time_ms_m1': 1});

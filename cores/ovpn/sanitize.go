@@ -26,7 +26,7 @@ var allowed = map[string]bool{
 	"data-ciphers-fallback": true, "ncp-ciphers": true, "auth": true, "resolv-retry": true, "nobind": true,
 	"persist-key": true, "persist-tun": true, "verb": true, "auth-user-pass": true, "comp-lzo": true,
 	"compress": true, "tls-version-max": true, "remote-cert-tls": true, "tls-client": true,
-	"key-direction": true, "float": true, "auth-nocache": true, "mute-replay-warnings": true,
+	"key-direction": true, "auth-nocache": true, "mute-replay-warnings": true, // "float" removed: server may redirect client to an attacker IP
 }
 
 // Inline blocks kept. tls-auth / tls-crypt are not supported by minivpn: such a config is rejected.

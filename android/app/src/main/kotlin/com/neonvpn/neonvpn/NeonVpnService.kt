@@ -49,6 +49,13 @@ class NeonVpnService : VpnService() {
 
     companion object {
         const val TAG = "NeonVPN"
+
+        // Credential-shaped output from the cores is redacted before logging:
+        // UUIDs (VLESS/VMess ids), key=... / password=... / token / private key values.
+        private val REDACT_RES = listOf(
+            Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"),
+            Regex("(?i)(password|passwd|secret|token|api[_-]?secret|private[_-]?key|uuid|id)\\s*[=:\\]]\\s*\\S+"),
+        )
         const val ACTION_START = "com.neonvpn.START"
         const val ACTION_AUTOSTART = "com.neonvpn.AUTOSTART"
         const val ACTION_ESTABLISH = "com.neonvpn.ESTABLISH"
@@ -62,6 +69,10 @@ class NeonVpnService : VpnService() {
         const val EXTRA_TOR_BRIDGES = "torBridges"
         const val EXTRA_TOR_BRIDGE_LINE = "torBridgeLine"
         const val SOCKS_PORT = 10808
+
+        /** Mixed inbound port of the running session (from ports.json; falls back to [SOCKS_PORT]). */
+        @Volatile var socksPort: Int = SOCKS_PORT
+            private set
         const val PREFS = "neon_native"
         private const val CHANNEL = "neonvpn_service"
         private const val NOTIF_ID = 7
@@ -88,12 +99,21 @@ class NeonVpnService : VpnService() {
         fun setState(s: String) {
             if (state == s) return
             state = s
-            // The Quick Settings tile follows the connection state.
+            // Last state for the boot auto-connect: only a clean disconnect clears it.
+            appCtx?.getSharedPreferences(PREFS, MODE_PRIVATE)?.edit()?.let { e ->
+                when (s) {
+                    "connected" -> e.putBoolean("last_connected", true)
+                    "idle", "error" -> e.putBoolean("last_connected", false)
+                }
+                e.apply()
+            }
+            // The Quick Settings tile and the home-screen widget follow the connection state.
             appCtx?.let { c ->
                 try {
                     TileService.requestListeningState(c, ComponentName(c, NeonTileService::class.java))
                 } catch (_: Exception) {
                 }
+                NeonWidgetProvider.updateAll(c)
             }
         }
 
@@ -110,6 +130,21 @@ class NeonVpnService : VpnService() {
         const val CORE = "mihomo"
 
         fun configFile(ctx: Context): File = File(ctx.filesDir, "mihomo/config.yaml")
+
+        /** (mixedPort, apiPort) of the last written config, or null when there is none yet. */
+        fun readPorts(ctx: Context): Pair<Int, Int>? = try {
+            val s = File(configFile(ctx).parentFile, "ports.json").readText()
+            val mixed = Regex("\"mixedPort\"\\s*:\\s*(\\d+)").find(s)?.groupValues?.get(1)?.toInt()
+            val api = Regex("\"apiPort\"\\s*:\\s*(\\d+)").find(s)?.groupValues?.get(1)?.toInt()
+            if (mixed != null && api != null) mixed to api else null
+        } catch (_: Exception) {
+            null
+        }
+
+        /** Applies the ports of the last written config (fail-open: keeps the previous ones). */
+        private fun applyPorts() {
+            readPorts(this)?.let { socksPort = it.first }
+        }
 
         val active: Boolean get() = state == "starting" || state == "core" || state == "connected" || state == "reconnecting"
     }
@@ -278,6 +313,7 @@ class NeonVpnService : VpnService() {
         auxSpeed = 0
         coreName = if (eng == Engines.MIHOMO) CORE else "$eng+$CORE"
         prefs().edit().putString("last_core", CORE).putString("engine", eng).apply()
+        applyPorts()
         if (!configFile(this).exists()) {
             fail("No configuration yet - open the app once")
             return
@@ -323,8 +359,8 @@ class NeonVpnService : VpnService() {
                 fail("$CORE exited: " + recentLog().lines().takeLast(3).joinToString(" | "))
                 return false
             }
-            if (portOpen(SOCKS_PORT)) {
-                log("$CORE ready on 127.0.0.1:$SOCKS_PORT")
+            if (portOpen(socksPort)) {
+                log("$CORE ready on 127.0.0.1:$socksPort")
                 return true
             }
             Thread.sleep(150)
@@ -408,12 +444,20 @@ class NeonVpnService : VpnService() {
         false
     }
 
+    /** Redacts credentials from core output before it reaches any log sink. */
+    private fun redact(s: String): String {
+        var out = s
+        for (re in REDACT_RES) out = re.replace(out, "[REDACTED]")
+        return out
+    }
+
     private fun pump(p: Process, tag: String) {
         Thread({
             try {
                 p.inputStream.bufferedReader().forEachLine { line ->
-                    log("$tag: $line")
-                    Log.i(TAG, "$tag: $line")
+                    val red = redact(line)
+                    log("$tag: $red")
+                    Log.w(TAG, "$tag: $red")
                 }
             } catch (_: Exception) {
             }
@@ -526,7 +570,7 @@ class NeonVpnService : VpnService() {
         val cmd = arrayListOf(exe.absolutePath,
             "--netif-ipaddr", TUN_V4_PEER,
             "--netif-netmask", "255.255.255.252",
-            "--socks-server-addr", "127.0.0.1:$SOCKS_PORT",
+            "--socks-server-addr", "127.0.0.1:$socksPort",
             "--tunmtu", "1500",
             "--sock-path", sock.absolutePath,
             "--loglevel", "warning")

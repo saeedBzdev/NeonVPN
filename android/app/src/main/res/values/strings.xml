@@ -1,4 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Neon VPN</string>
+    <!-- Home-screen widget (v2.2.0) -->
+    <string name="widget_name">NeonVPN widget</string>
+    <string name="widget_desc">Connect / disconnect with one tap</string>
+    <string name="widget_connected">Connected</string>
+    <string name="widget_connecting">Connecting…</string>
+    <string name="widget_disconnected">Disconnected</string>
+    <string name="widget_connect">Connect</string>
+    <string name="widget_disconnect">Disconnect</string>
 </resources>

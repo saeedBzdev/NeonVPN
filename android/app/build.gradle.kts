@@ -96,6 +96,7 @@ flutter {
 }
 
 dependencies {
+    implementation("androidx.security:security-crypto:1.1.0-alpha06")
     // Unit tests of the pure Kotlin logic (Engines, ReconnectPolicy, SplitTunnel): ./gradlew :app:testDebugUnitTest
     // (AGP 9 only creates unit-test tasks for the tested build type, debug)
     testImplementation("junit:junit:4.13.2")

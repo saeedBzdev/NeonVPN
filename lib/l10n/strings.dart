@@ -181,6 +181,15 @@ class S {
     'licenceDesc': 'نئون وی‌پی‌ان نرم‌افزار آزاد تحت مجوز عمومی همگانی اَفرو گنو (نسخه‌ی ۳) است. کد منبع:',
     'thirdParty': 'اجزای شخص ثالث',
     'tileHint': 'کاشی «تنظیمات سریع» را برای اتصال با یک لمس اضافه کنید',
+    'securitySection': 'امنیت',
+    'iranDirect': 'مسیر مستقیم ایران',
+    'iranDirectDesc': 'سایت‌های ایرانی بدون VPN و مستقیم باز می‌شوند',
+    'killSwitch': 'کلید قطع اضطراری',
+    'killSwitchDesc': 'اگر VPN قطع شود، اینترنت هم قطع می‌شود (در تنظیمات سیستم اندروید تنظیم می‌شود)',
+    'autoConnectBoot': 'اتصال خودکار پس از روشن‌شدن',
+    'autoConnectBootDesc': 'اگر آخرین وضعیت متصل بود، پس از بوت وصل می‌شود',
+    'autoConnectWifi': 'اتصال خودکار روی وای‌فای ناامن',
+    'autoConnectWifiDesc': 'وقتی به وای‌فای بدون رمز وصل می‌شوید، خودکار وصل می‌شود',
   };
 
   static const _en = <String, String>{
@@ -292,6 +301,15 @@ class S {
     'licenceDesc': 'Neon VPN is free software under the GNU AGPL-3.0. Source code:',
     'thirdParty': 'Third-party components',
     'tileHint': 'Add the Quick Settings tile to connect with one tap',
+    'securitySection': 'Security',
+    'iranDirect': 'Iran direct routing',
+    'iranDirectDesc': 'Iranian sites open directly, without the VPN',
+    'killSwitch': 'Kill switch',
+    'killSwitchDesc': 'Blocks the internet if the VPN drops (configured in the Android system settings)',
+    'autoConnectBoot': 'Auto-connect on boot',
+    'autoConnectBootDesc': 'Connects after boot when the last state was connected',
+    'autoConnectWifi': 'Auto-connect on unsafe Wi-Fi',
+    'autoConnectWifiDesc': 'Connects automatically when you join an open (unencrypted) Wi-Fi network',
   };
 
   static const _faMsg = <Msg, String>{

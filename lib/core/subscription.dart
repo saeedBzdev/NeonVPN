@@ -4,6 +4,8 @@
 // the source (light XOR obfuscation, decoded only when fetching).
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'secure_store.dart';
+
 import 'links.dart';
 import 'net.dart';
 
@@ -142,7 +144,7 @@ class SubscriptionStore {
       await p.remove('sub_body_m$method');
       await p.remove('sub_time_ms_m$method');
     }
-    final body = p.getString(_kBody);
+    final body = await SecureStore.read(_kBody);
     if (body != null) {
       try {
         nodes = _parse(body);
@@ -224,7 +226,9 @@ class SubscriptionStore {
     nodes = parsed;
     updatedAt = DateTime.now();
     final p = await SharedPreferences.getInstance();
-    await p.setString(_kBody, body);
+    // The subscription body can embed user/password pairs: keep it out of
+    // plaintext SharedPreferences (SecureStore migrates + deletes the old key).
+    await SecureStore.write(_kBody, body);
     await p.setInt(_kTime, updatedAt!.millisecondsSinceEpoch);
     return true;
   }

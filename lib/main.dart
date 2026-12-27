@@ -86,7 +86,11 @@ class _NeonAppState extends State<NeonApp> {
           title: s.t('appName'),
           debugShowCheckedModeBanner: false,
           theme: neonTheme(),
-          // RTL for Persian (no flutter_localizations needed: the whole navigator sits in here).
+          // TODO(i18n): RTL is set manually via Directionality; built-in widget localizations
+          //  (Material strings, date/number formats) still default to English. To follow the
+          //  system locale fully, add flutter_localizations + localizationsDelegates and
+          //  supportedLocales here — needs a UI test pass, deliberately not done in the
+          //  security-hardening change set.
           builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
             value: kLightBars,
             child: Strings(

@@ -20,7 +20,7 @@ Future<String> httpGet(String url,
   final c = HttpClient()
     ..connectionTimeout = timeout
     ..userAgent = kUserAgent
-    ..findProxy = (_) => viaProxy ? 'PROXY 127.0.0.1:$kMixedPort' : 'DIRECT';
+    ..findProxy = (_) => viaProxy ? 'PROXY 127.0.0.1:${LocalPorts.mixed}' : 'DIRECT';
   if (connectIp != null && !viaProxy) {
     c.connectionFactory = (uri, proxyHost, proxyPort) async {
       final task = await Socket.startConnect(connectIp, uri.port);
@@ -34,6 +34,27 @@ Future<String> httpGet(String url,
     headers?.forEach(req.headers.set);
     final res = await req.close().timeout(timeout);
     final body = await res.transform(utf8.decoder).join().timeout(timeout);
+    if (res.statusCode >= 400) throw HttpStatusException(res.statusCode);
+    return body;
+  } finally {
+    c.close(force: true);
+  }
+}
+
+Future<List<int>> httpGetBytes(String url,
+    {bool viaProxy = false, Duration timeout = const Duration(seconds: 10)}) async {
+  final c = HttpClient()
+    ..connectionTimeout = timeout
+    ..userAgent = kUserAgent
+    ..findProxy = (_) => viaProxy ? 'PROXY 127.0.0.1:${LocalPorts.mixed}' : 'DIRECT';
+  try {
+    final req = await c.getUrl(Uri.parse(url)).timeout(timeout);
+    final res = await req.close().timeout(timeout);
+    final bb = BytesBuilder();
+    await for (final chunk in res) {
+      bb.add(chunk);
+    }
+    final body = bb.takeBytes();
     if (res.statusCode >= 400) throw HttpStatusException(res.statusCode);
     return body;
   } finally {
@@ -72,11 +93,14 @@ List<String> parseDohAnswer(String body) {
   final j = jsonDecode(body);
   final ans = j is Map ? j['Answer'] : null;
   if (ans is! List) return const [];
-  return [
-    for (final a in ans)
-      if (a is Map && a['type'] == 1 && a['data'] is String && InternetAddress.tryParse(a['data']) != null)
-        a['data'] as String,
-  ];
+  final out = <String>[];
+  for (final a in ans) {
+    if (a is Map && a['type'] == 1 && a['data'] is String) {
+      final d = a['data'] as String;
+      if (InternetAddress.tryParse(d) != null) out.add(d);
+    }
+  }
+  return out;
 }
 
 class IpInfo {
@@ -115,7 +139,7 @@ Future<IpInfo?> lookupExitIp({bool viaProxy = true}) async {
 
 /// Clash-compatible REST API exposed by mihomo (external-controller).
 class ClashApi {
-  ClashApi(this.secret, {this.port = kApiPort});
+  ClashApi(this.secret, {int? port}) : port = port ?? LocalPorts.api;
   final String secret;
   final int port;
 

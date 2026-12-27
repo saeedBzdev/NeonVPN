@@ -54,7 +54,7 @@ const List<String> kPipelineBases = [
 ];
 
 /// Official VPN Gate API (CSV).
-const List<String> kVpnGateApi = ['http://www.vpngate.net/api/iphone/', 'https://www.vpngate.net/api/iphone/'];
+const List<String> kVpnGateApi = ['https://www.vpngate.net/api/iphone/'];
 
 /// One OpenVPN server.
 class OvpnServer {
@@ -174,7 +174,7 @@ const List<String> _auths = ['SHA1', 'SHA256', 'SHA512'];
 const Set<String> _allowed = {
   'client', 'dev', 'proto', 'remote', 'cipher', 'data-ciphers', 'data-ciphers-fallback', 'ncp-ciphers', 'auth',
   'resolv-retry', 'nobind', 'persist-key', 'persist-tun', 'verb', 'auth-user-pass', 'comp-lzo', 'compress',
-  'tls-version-max', 'remote-cert-tls', 'tls-client', 'key-direction', 'float', 'auth-nocache',
+  'tls-version-max', 'remote-cert-tls', 'tls-client', 'key-direction', 'auth-nocache',
   'mute-replay-warnings',
 };
 
@@ -185,7 +185,7 @@ const Set<String> kOvpnDangerous = {
   'tls-verify', 'auth-user-pass-verify', 'client-connect', 'client-disconnect', 'management', 'log',
   'log-append', 'status', 'writepid', 'cd', 'chroot', 'config', 'daemon', 'setenv', 'setenv-safe', 'iproute',
   'ifconfig', 'route', 'dhcp-option', 'redirect-gateway', 'http-proxy', 'socks-proxy', 'tmp-dir', 'user',
-  'group', 'down-pre', 'up-delay', 'up-restart', 'dev-node', 'lladdr', 'pull-filter', 'askpass', 'crl-verify',
+  'group', 'down-pre', 'up-delay', 'up-restart', 'dev-node', 'lladdr', 'pull-filter', 'askpass', 'crl-verify', 'float',
   'capath', 'extra-certs', 'tls-export-cert',
 };
 

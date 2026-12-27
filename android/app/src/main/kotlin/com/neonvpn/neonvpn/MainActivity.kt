@@ -13,6 +13,8 @@ import android.os.Process
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
 import java.io.ByteArrayOutputStream
 import java.io.File
 
@@ -21,6 +23,22 @@ class MainActivity : FlutterActivity() {
     private val reqNotif = 0x4e02
     private var vpnResult: MethodChannel.Result? = null
     private var notifResult: MethodChannel.Result? = null
+
+    private var secure: android.content.SharedPreferences? = null
+
+    /** AES-256-GCM encrypted key/value store for credentials (sub bodies, api secret). */
+    private fun securePrefs(): android.content.SharedPreferences {
+        val existing = secure
+        if (existing != null) return existing
+        val master = MasterKey.Builder(this).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
+        val sp = EncryptedSharedPreferences.create(
+            this, "neon_secure", master,
+            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
+        )
+        secure = sp
+        return sp
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -57,10 +75,83 @@ class MainActivity : FlutterActivity() {
                         try {
                             val f = NeonVpnService.configFile(this)
                             f.parentFile?.mkdirs()
-                            f.writeText(call.argument<String>("config") ?: "")
+                            // Atomic + private: tmp file with 0600, then rename (same pattern
+                            // as writeOpenVpnCandidates; never a truncated/half-written config).
+                            val tmp = File(f.parentFile, f.name + ".tmp")
+                            tmp.writeText(call.argument<String>("config") ?: "")
+                            tmp.setReadable(false, false); tmp.setReadable(true, true)
+                            if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
+                            // Session ports of the generated config (mixed inbound + Clash API), for
+                            // tun2socks / readiness checks and the UI's restart of a running session.
+                            val mixed = call.argument<Int>("mixedPort")
+                            val api = call.argument<Int>("apiPort")
+                            if (mixed != null && api != null) {
+                                val pf = File(f.parentFile, "ports.json.tmp")
+                                pf.writeText("{\"mixedPort\":$mixed,\"apiPort\":$api}")
+                                pf.setReadable(false, false); pf.setReadable(true, true)
+                                val target = File(f.parentFile, "ports.json")
+                                if (!pf.renameTo(target)) { target.delete(); pf.renameTo(target) }
+                            }
                             result.success(true)
                         } catch (e: Exception) {
                             result.error("write", e.message, null)
+                        }
+                    }
+                    // App files dir (the core's work dir lives under it: filesDir/mihomo).
+                    "filesDir" -> result.success(filesDir.absolutePath)
+                    // Ports of the last written config (nulls when there is none yet).
+                    "getPorts" -> {
+                        val p = NeonVpnService.readPorts(this)
+                        if (p == null) result.success(null)
+                        else result.success(mapOf("mixedPort" to p.first, "apiPort" to p.second))
+                    }
+                    // Kill switch row: open the Android system VPN settings (where "Block
+                    // connections without VPN" is configured).
+                    "openVpnSettings" -> {
+                        try {
+                            startActivity(Intent("android.settings.VPN_SETTINGS")
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                            result.success(true)
+                        } catch (e: Exception) {
+                            result.success(false)
+                        }
+                    }
+                    // Auto-connect toggles (v2.2.0, both default off), for the boot receiver and
+                    // the unsafe-Wi-Fi check, which also run without the UI.
+                    "setAutoConnect" -> {
+                        getSharedPreferences(NeonVpnService.PREFS, MODE_PRIVATE).edit()
+                            .putBoolean("auto_boot", call.argument<Boolean>("boot") ?: false)
+                            .putBoolean("auto_wifi", call.argument<Boolean>("unsafeWifi") ?: false)
+                            .apply()
+                        result.success(true)
+                    }
+                    // Unsafe-Wi-Fi auto-connect: when the toggle is on, the tunnel is down and the
+                    // current network is open Wi-Fi, start the service (autostart path).
+                    "autoConnectCheck" -> background(result) { AutoConnect.checkAndStart(this) }
+                    // ---- secure credential storage (EncryptedSharedPreferences)
+                    "secureGet" -> {
+                        try {
+                            result.success(mapOf("value" to securePrefs().getString(call.argument<String>("key") ?: "", null)))
+                        } catch (e: Exception) {
+                            result.error("secure", e.message, null)
+                        }
+                    }
+                    "securePut" -> {
+                        try {
+                            securePrefs().edit()
+                                .putString(call.argument<String>("key") ?: "", call.argument<String>("value"))
+                                .apply()
+                            result.success(true)
+                        } catch (e: Exception) {
+                            result.error("secure", e.message, null)
+                        }
+                    }
+                    "secureDelete" -> {
+                        try {
+                            securePrefs().edit().remove(call.argument<String>("key") ?: "").apply()
+                            result.success(true)
+                        } catch (e: Exception) {
+                            result.error("secure", e.message, null)
                         }
                     }
                     // OpenVPN engine: the candidate servers (sanitised VPN Gate configs, JSON) for libovpn.so.

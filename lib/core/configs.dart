@@ -14,6 +14,23 @@ import 'links.dart';
 
 const int kMixedPort = 10808;
 const int kApiPort = 19090;
+
+/// Local inbound ports of the current session. Chosen as random free high ports (49152-65535) at
+/// config-generation time ([pick]) and written into the config; the fallbacks above are only used
+/// before the first pick / when the ports file is missing (fail-open, same behaviour as before).
+class LocalPorts {
+  static int mixed = kMixedPort;
+  static int api = kApiPort;
+
+  /// Picks random high ports for a new session. [apiForced] keeps a caller-provided port (tests).
+  static void pick({int? apiForced}) {
+    final r = Random.secure();
+    const low = 49152, span = 65536 - 49152;
+    mixed = low + r.nextInt(span);
+    api = apiForced ?? low + r.nextInt(span);
+  }
+}
+
 const String kTestUrl = 'https://www.gstatic.com/generate_204';
 
 String nodeTag(int i) => 'n$i';
@@ -255,7 +272,10 @@ Map<String, String> _pluginOpts(String s) {
 /// [hosts]: server domains pre-resolved by the app over DoH; mihomo's `hosts` table is consulted
 /// before its proxy-server nameservers, so a poisoned system DNS can not redirect the servers.
 String buildMihomo(List<Node> nodes,
-    {required String secret, String logLevel = 'warning', Map<String, List<String>> hosts = const {}}) {
+    {required String secret,
+    String logLevel = 'warning',
+    Map<String, List<String>> hosts = const {},
+    List<String> prependRules = const []}) {
   final pre = {
     for (final e in hosts.entries)
       if (e.value.isNotEmpty) e.key.toLowerCase(): e.value.length == 1 ? e.value.first : e.value,
@@ -270,7 +290,7 @@ String buildMihomo(List<Node> nodes,
     }
   }
   final cfg = <String, dynamic>{
-    'mixed-port': kMixedPort,
+    'mixed-port': LocalPorts.mixed,
     'allow-lan': false,
     'bind-address': '127.0.0.1',
     'mode': 'rule',
@@ -278,7 +298,7 @@ String buildMihomo(List<Node> nodes,
     'ipv6': false,
     'unified-delay': true,
     'tcp-concurrent': true,
-    'external-controller': '127.0.0.1:$kApiPort',
+    'external-controller': '127.0.0.1:${LocalPorts.api}',
     'secret': secret,
     'geo-auto-update': false,
     'profile': {'store-selected': false, 'store-fake-ip': false},
@@ -315,6 +335,7 @@ String buildMihomo(List<Node> nodes,
       },
     ],
     'rules': [
+      ...prependRules,
       'DST-PORT,53,dns-out',
       'IP-CIDR,127.0.0.0/8,DIRECT,no-resolve',
       'IP-CIDR,10.0.0.0/8,DIRECT,no-resolve',
@@ -384,5 +405,8 @@ void _yaml(StringBuffer b, Object? v, int ind) {
 }
 
 /// [nodes] must already be filtered with [nodesForCore] so that tag nX == nodes[X].
-String buildConfig(List<Node> nodes, {required String secret, Map<String, List<String>> hosts = const {}}) =>
-    buildMihomo(nodes, secret: secret, hosts: hosts);
+String buildConfig(List<Node> nodes,
+        {required String secret,
+        Map<String, List<String>> hosts = const {},
+        List<String> prependRules = const []}) =>
+    buildMihomo(nodes, secret: secret, hosts: hosts, prependRules: prependRules);

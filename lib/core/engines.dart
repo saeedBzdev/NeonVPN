@@ -206,9 +206,9 @@ class AetherOptions {
 
 /// Mihomo config for the Aether modes and the OpenVPN engine: one SOCKS5 proxy (Aether's exit on 127.0.0.1:[kAuxPort]) as
 /// n0. DNS goes over DoH (port 443) through it, because Tor and Psiphon exits carry TCP only; UDP from apps is not relayed (QUIC falls back to TCP).
-String buildChainConfig({required String secret, String logLevel = 'warning'}) {
+String buildChainConfig({required String secret, String logLevel = 'warning', List<String> prependRules = const []}) {
   final cfg = <String, dynamic>{
-    'mixed-port': kMixedPort,
+    'mixed-port': LocalPorts.mixed,
     'allow-lan': false,
     'bind-address': '127.0.0.1',
     'mode': 'rule',
@@ -216,7 +216,7 @@ String buildChainConfig({required String secret, String logLevel = 'warning'}) {
     'ipv6': false,
     'unified-delay': true,
     'tcp-concurrent': true,
-    'external-controller': '127.0.0.1:$kApiPort',
+    'external-controller': '127.0.0.1:${LocalPorts.api}',
     'secret': secret,
     'geo-auto-update': false,
     'profile': {'store-selected': false, 'store-fake-ip': false},
@@ -247,6 +247,7 @@ String buildChainConfig({required String secret, String logLevel = 'warning'}) {
       },
     ],
     'rules': [
+      ...prependRules,
       'DST-PORT,53,dns-out',
       'IP-CIDR,127.0.0.0/8,DIRECT,no-resolve',
       'IP-CIDR,10.0.0.0/8,DIRECT,no-resolve',

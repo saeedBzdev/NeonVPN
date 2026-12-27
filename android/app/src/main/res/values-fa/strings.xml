@@ -1,4 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">نئون وی‌پی‌ان</string>
+    <!-- ابزار صفحه‌ی اصلی (نسخه‌ی ۲٫۲٫۰) -->
+    <string name="widget_name">ابزار نئون وی‌پی‌ان</string>
+    <string name="widget_desc">اتصال / قطع با یک لمس</string>
+    <string name="widget_connected">متصل</string>
+    <string name="widget_connecting">در حال اتصال…</string>
+    <string name="widget_disconnected">قطع</string>
+    <string name="widget_connect">اتصال</string>
+    <string name="widget_disconnect">قطع</string>
 </resources>

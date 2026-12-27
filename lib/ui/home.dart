@@ -534,6 +534,46 @@ class SettingsSheet extends StatelessWidget {
                       ),
                     ],
                     const SizedBox(height: 8),
+                    _SectionTitle(s.t('securitySection')),
+                    const SizedBox(height: 8),
+                    _TextSwitchRow(
+                      key: const Key('iran-direct'),
+                      icon: Icons.route_rounded,
+                      title: s.t('iranDirect'),
+                      desc: s.t('iranDirectDesc'),
+                      value: vpn.iranDirect,
+                      onChanged: vpn.setIranDirect,
+                    ),
+                    const SizedBox(height: 8),
+                    _TextSwitchRow(
+                      key: const Key('auto-boot'),
+                      icon: Icons.restart_alt_rounded,
+                      title: s.t('autoConnectBoot'),
+                      desc: s.t('autoConnectBootDesc'),
+                      value: vpn.autoBoot,
+                      onChanged: (v) => vpn.setAutoConnect(boot: v),
+                    ),
+                    const SizedBox(height: 8),
+                    _TextSwitchRow(
+                      key: const Key('auto-wifi'),
+                      icon: Icons.wifi_rounded,
+                      title: s.t('autoConnectWifi'),
+                      desc: s.t('autoConnectWifiDesc'),
+                      value: vpn.autoWifi,
+                      onChanged: (v) => vpn.setAutoConnect(unsafeWifi: v),
+                    ),
+                    const SizedBox(height: 8),
+                    _SettingsRow(
+                      key: const Key('kill-switch'),
+                      icon: Icons.shield_outlined,
+                      title: s.t('killSwitch'),
+                      onTap: vpn.openVpnSettings,
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+                      child: Text(s.t('killSwitchDesc'), style: const TextStyle(fontSize: 11.5, color: kInkFaint, height: 1.4)),
+                    ),
+                    const SizedBox(height: 8),
                     Text(s.t('tileHint'), style: const TextStyle(fontSize: 11.5, color: kInkFaint, height: 1.4)),
                     const SizedBox(height: 14),
                     if (vpn.engine.usesServerLists)
@@ -684,6 +724,60 @@ class SettingsSheet extends StatelessWidget {
         onSaved: vpn.setSplit,
       ),
     ));
+  }
+}
+
+/// A settings row with an on/off switch: icon, title and one-line description under it.
+class _TextSwitchRow extends StatelessWidget {
+  const _TextSwitchRow({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.desc,
+    required this.value,
+    required this.onChanged,
+  });
+  final IconData icon;
+  final String title;
+  final String desc;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => onChanged(!value),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 12),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(16),
+          color: Colors.white.withValues(alpha: 0.55),
+          border: Border.all(color: kInk.withValues(alpha: 0.08)),
+        ),
+        child: Row(
+          children: [
+            Icon(icon, size: 19, color: kViolet),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: kInk)),
+                  const SizedBox(height: 2),
+                  Text(desc,
+                      style: const TextStyle(fontSize: 11.5, color: kInkFaint, height: 1.3)),
+                ],
+              ),
+            ),
+            Switch(value: value, onChanged: onChanged),
+          ],
+        ),
+      ),
+    );
   }
 }
 

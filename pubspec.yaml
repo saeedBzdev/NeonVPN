@@ -1,7 +1,7 @@
 name: neonvpn
 description: "Neon VPN - simple VPN client for Android (Mihomo, Aether and OpenVPN engines: WARP, gool, Psiphon, Tor, VPN Gate)"
 publish_to: 'none'
-version: 2.1.0+14
+version: 2.2.0+15
 
 environment:
   sdk: ^3.14.0
@@ -18,6 +18,8 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+  # Stricter lints; run `flutter pub get` before `flutter analyze`.
+  very_good_analysis: ^7.0.0
 
 # shared_preferences_android >=2.5 depends on package:jni which needs the
 # Android NDK to compile C code; the build host (linux-arm64) has no NDK.

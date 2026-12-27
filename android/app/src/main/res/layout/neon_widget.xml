@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- NeonVPN home-screen widget: status dot + status text + connect/disconnect action
+     (dark rounded "neon glass" background, accent-coloured state dot). -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:paddingStart="14dp"
+    android:paddingEnd="14dp"
+    android:paddingTop="10dp"
+    android:paddingBottom="10dp"
+    android:background="@drawable/neon_widget_bg">
+
+    <View
+        android:id="@+id/widget_dot"
+        android:layout_width="10dp"
+        android:layout_height="10dp"
+        android:background="@drawable/neon_dot_off" />
+
+    <TextView
+        android:id="@+id/widget_status"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:layout_marginStart="9dp"
+        android:maxLines="1"
+        android:ellipsize="end"
+        android:textColor="#F2F2FA"
+        android:textSize="13sp"
+        android:text="@string/widget_disconnected" />
+
+    <TextView
+        android:id="@+id/widget_action"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="8dp"
+        android:maxLines="1"
+        android:textColor="#9BA0B8"
+        android:textSize="12sp"
+        android:text="@string/widget_connect" />
+</LinearLayout>
