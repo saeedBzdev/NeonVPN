@@ -3,3 +3,6 @@
 -keep class com.neonvpn.neonvpn.** { *; }
 # Flutter's embedding references Play Core deferred components that the app does not ship.
 -dontwarn com.google.android.play.core.**
+# Tink (via security-crypto, used by SecureStore) references error-prone annotations at compile
+# time only; they are not needed at runtime.
+-dontwarn com.google.errorprone.annotations.**
