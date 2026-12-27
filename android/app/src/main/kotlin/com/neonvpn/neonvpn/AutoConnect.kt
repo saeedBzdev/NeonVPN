@@ -26,12 +26,16 @@ object AutoConnect {
         if (!caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) return false
         if (Build.VERSION.SDK_INT >= 33) {
             val wm = ctx.applicationContext.getSystemService(Context.WIFI_SERVICE) as? android.net.wifi.WifiManager
+            // WifiInfo#getCurrentSecurityMode is a system API — call it reflectively so the public
+            // SDK compiles; SECURITY_TYPE_OPEN == 0. Reflection failure = cannot detect (fail-open).
             val mode = try {
-                wm?.connectionInfo?.currentSecurityMode ?: -1
+                val info = wm?.connectionInfo ?: -1
+                if (info is Int) info
+                else WifiInfo::class.java.getMethod("getCurrentSecurityMode").invoke(info) as? Int ?: -1
             } catch (_: Exception) {
                 -1
             }
-            if (mode != WifiInfo.SECURITY_TYPE_OPEN) return false
+            if (mode != 0) return false // 0 = WifiInfo.SECURITY_TYPE_OPEN
         } else {
             return false
         }

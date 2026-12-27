@@ -142,8 +142,8 @@ class NeonVpnService : VpnService() {
         }
 
         /** Applies the ports of the last written config (fail-open: keeps the previous ones). */
-        private fun applyPorts() {
-            readPorts(this)?.let { socksPort = it.first }
+        private fun applyPorts(ctx: Context) {
+            readPorts(ctx)?.let { socksPort = it.first }
         }
 
         val active: Boolean get() = state == "starting" || state == "core" || state == "connected" || state == "reconnecting"
@@ -313,7 +313,7 @@ class NeonVpnService : VpnService() {
         auxSpeed = 0
         coreName = if (eng == Engines.MIHOMO) CORE else "$eng+$CORE"
         prefs().edit().putString("last_core", CORE).putString("engine", eng).apply()
-        applyPorts()
+        applyPorts(this)
         if (!configFile(this).exists()) {
             fail("No configuration yet - open the app once")
             return
