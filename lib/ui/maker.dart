@@ -278,8 +278,8 @@ class AboutSheet extends StatelessWidget {
                 _AboutRow(
                   key: const Key('about-telegram'),
                   leading: const TelegramGlassIcon(size: 34),
-                  title: s.t('telegram'),
-                  value: linkLabel(kTelegramUrl),
+                  title: s.t('getUpdates'),
+                  value: '@neonappsupdate',
                   onTap: () => openLink(context, onOpen, kTelegramUrl),
                 ),
                 const SizedBox(height: 8),
