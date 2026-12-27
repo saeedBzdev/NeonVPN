@@ -125,7 +125,7 @@ void main() {
     expect(find.text('کلاینت سبک و ساده‌ی VPN با میهومو، اتر (وارپ، سایفون، تور) و OpenVPN'), findsOneWidget);
     expect(find.text('saeedbzdev'), findsOneWidget);
     expect(find.text('github.com/saeedBzdev'), findsOneWidget);
-    expect(find.text('t.me/neonappsupdate'), findsOneWidget);
+    expect(find.text('@neonappsupdate'), findsOneWidget);
     await t.tap(find.byKey(const Key('about-github')));
     await t.pump();
     await t.tap(find.byKey(const Key('about-telegram')));
@@ -154,7 +154,7 @@ void main() {
     expect(find.textContaining('sing-box'), findsNothing);
     expect(find.text('Maker'), findsOneWidget);
     expect(find.text('GitHub'), findsOneWidget);
-    expect(find.text('Telegram'), findsOneWidget);
+    expect(find.text('Get updates'), findsOneWidget);
     await t.tap(find.byKey(const Key('about-telegram')));
     await _frames(t, 300);
     expect(_opened, [kTelegramUrl]);
