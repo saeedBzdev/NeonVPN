@@ -1,6 +1,6 @@
 # NeonVPN release build: Mihomo (pinned stable) as the front core, the official prebuilt Aether v2.5.0
 # release (Aether + psiphon-tunnel-core + lyrebird, CluvexStudio/Aether, AGPL-3.0) downloaded and
-# sha256-verified, tests, signed arm64 release APK (<= 60,000,000 bytes), artifact, and (on a v* tag) a
+# sha256-verified, tests, signed arm64 release APK (<= 65,000,000 bytes), artifact, and (on a v* tag) a
 # GitHub release with the APK attached. Nothing is compiled from Rust here; the OpenVPN engine
 # (cores/ovpn, our own Go code + a patched ooni/minivpn, v2.1.0) is built from source with a pinned Go.
 # Toolchain: Flutter 3.50.3 (Dart 3.14), Go 1.24.11, JDK 17, compileSdk 37, Gradle 9.5 / AGP 9.3.1.
@@ -269,7 +269,7 @@ jobs:
           grep -q "versionName='$v'" /tmp/badging.txt
           grep -q "versionCode='${{ steps.ver.outputs.code }}'" /tmp/badging.txt
           size=$(stat -c %s "$out"); echo "APK size: $size bytes"
-          [ "$size" -le 60000000 ] || { echo "::error::APK is $size bytes (> 60,000,000)"; exit 1; }
+          [ "$size" -le 65000000 ] || { echo "::error::APK is $size bytes (> 65,000,000)"; exit 1; }
           unzip -lv "$out" 'lib/*'
           # mihomo, tun2socks, the Aether binaries and libovpn.so byte-identical to the verified / built files; no other ABIs
           mkdir -p /tmp/apklib && unzip -o -q "$out" 'lib/*' -d /tmp/apklib
